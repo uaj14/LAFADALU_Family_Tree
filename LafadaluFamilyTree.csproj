@@ -14,4 +14,11 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="LAFADALU.Tests/**/*.cs" />
+    <Content Remove="LAFADALU.Tests/**" />
+    <EmbeddedResource Remove="LAFADALU.Tests/**" />
+    <None Remove="LAFADALU.Tests/**" />
+  </ItemGroup>
+
 </Project>
