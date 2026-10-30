@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LAFADALU.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e98bb6010a0a6180f7c62ddc7b6745191f149338")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a828aea0f71808dde30b29cf6ada4b6a0b018821")]
 [assembly: System.Reflection.AssemblyProductAttribute("LAFADALU.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LAFADALU.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
