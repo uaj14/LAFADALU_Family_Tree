@@ -3,8 +3,7 @@ using System.Collections.Generic;
 
 namespace LafadaluFamilyTree.Models;
 
-public partial class FamilyMember
-{
+public partial class FamilyMember {
     public long Id { get; set; }
 
     public long FamilyTreeId { get; set; }

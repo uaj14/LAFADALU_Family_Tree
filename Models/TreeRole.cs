@@ -1,7 +1,6 @@
 namespace LafadaluFamilyTree.Models;
 
-public enum TreeRole
-{
+public enum TreeRole {
     Viewer,
     Editor,
     Admin

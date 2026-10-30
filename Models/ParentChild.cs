@@ -1,8 +1,7 @@
 
 namespace LafadaluFamilyTree.Models;
 
-public partial class ParentChild
-{
+public partial class ParentChild {
     public long ParentId { get; set; }
 
     public long ChildId { get; set; }

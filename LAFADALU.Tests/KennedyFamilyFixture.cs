@@ -3,8 +3,7 @@ using LAFADALU.Services;
 
 namespace LAFADALU.Tests.Fixtures;
 
-public class KennedyFamilyFixture
-{
+public class KennedyFamilyFixture {
     private int _nextId = 1;
 
     public FamilyRelationsIdentifier Identifier { get; } = new();
@@ -18,10 +17,8 @@ public class KennedyFamilyFixture
 
     private FamilyPerson CreatePerson(
         string name,
-        PersonGender gender)
-    {
-        return new FamilyPerson
-        {
+        PersonGender gender) {
+        return new FamilyPerson {
             Id = _nextId++,
             Name = name,
             Gender = gender
@@ -30,8 +27,7 @@ public class KennedyFamilyFixture
 
     private void SetSpouses(
         FamilyPerson person1,
-        FamilyPerson person2)
-    {
+        FamilyPerson person2) {
         person1.Spouse = person2;
         person2.Spouse = person1;
     }
@@ -39,28 +35,22 @@ public class KennedyFamilyFixture
     private void SetChildren(
         FamilyPerson? parent1,
         FamilyPerson? parent2,
-        params FamilyPerson[] children)
-    {
-        if (parent1 != null)
-        {
-            foreach (var child in children)
-            {
+        params FamilyPerson[] children) {
+        if (parent1 != null) {
+            foreach (var child in children) {
                 if (!parent1.Children.Contains(child))
                     parent1.Children.Add(child);
             }
         }
 
-        if (parent2 != null && parent2 != parent1)
-        {
-            foreach (var child in children)
-            {
+        if (parent2 != null && parent2 != parent1) {
+            foreach (var child in children) {
                 if (!parent2.Children.Contains(child))
                     parent2.Children.Add(child);
             }
         }
 
-        foreach (var child in children)
-        {
+        foreach (var child in children) {
             if (parent1?.Gender == PersonGender.Male)
                 child.Father = parent1;
 
@@ -180,8 +170,7 @@ public class KennedyFamilyFixture
     // CONSTRUCTOR: BUILD THE FAMILY GRAPH
     // =====================================================
 
-    public KennedyFamilyFixture()
-    {
+    public KennedyFamilyFixture() {
         // -------------------------------------------------
         // Joseph and Rose
         // -------------------------------------------------

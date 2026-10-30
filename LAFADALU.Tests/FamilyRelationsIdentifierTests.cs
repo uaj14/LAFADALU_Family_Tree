@@ -8,8 +8,7 @@ using Xunit;
 
 namespace LAFADALU.Tests;
 
-public class FamilyRelationsIdentifierTests
-{
+public class FamilyRelationsIdentifierTests {
     private const string HistoricalDate = "1963-11-22";
 
     // =====================================================
@@ -18,23 +17,20 @@ public class FamilyRelationsIdentifierTests
 
     private static FamilyRelationshipResult? FindResult(
         IReadOnlyList<FamilyRelationshipResult> results,
-        FamilyPerson person)
-    {
+        FamilyPerson person) {
         return results.FirstOrDefault(
             r => r.Person.Id == person.Id);
     }
 
     private static string? FindRelationship(
         IReadOnlyList<FamilyRelationshipResult> results,
-        FamilyPerson person)
-    {
+        FamilyPerson person) {
         return FindResult(results, person)?.Relationship;
     }
 
     private static int? FindLineage(
         IReadOnlyList<FamilyRelationshipResult> results,
-        FamilyPerson person)
-    {
+        FamilyPerson person) {
         return FindResult(results, person)?.Lineage;
     }
 
@@ -42,8 +38,7 @@ public class FamilyRelationsIdentifierTests
         IReadOnlyList<FamilyRelationshipResult> results,
         FamilyPerson person,
         int expectedLineage,
-        string expectedRelationship)
-    {
+        string expectedRelationship) {
         var result = results.FirstOrDefault(
             r => r.Person.Id == person.Id);
 
@@ -69,13 +64,11 @@ public class FamilyRelationsIdentifierTests
     }
 
     private static void PrintResults(
-        IReadOnlyList<FamilyRelationshipResult> results)
-    {
+        IReadOnlyList<FamilyRelationshipResult> results) {
         Console.WriteLine();
         Console.WriteLine("=== FAMILY RELATIONSHIP RESULTS ===");
 
-        foreach (var result in results.OrderBy(r => r.Lineage))
-        {
+        foreach (var result in results.OrderBy(r => r.Lineage)) {
             Console.WriteLine(
                 $"{result.Person.Name,-40} " +
                 $"ID: {result.Person.Id,-5} " +
@@ -92,11 +85,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void Identify_ReturnsStartingPerson()
-    {
+    public void Tree_ReturnsStartingPerson() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.JFK, 0, "Starting point");
@@ -107,11 +99,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesFatherAndMother()
-    {
+    public void JFK_IdentifiesFatherAndMother() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.Joseph, 110, "Father");
@@ -125,11 +116,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesRepresentedChildren()
-    {
+    public void JFK_IdentifiesRepresentedChildren() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.Caroline, 1, "Daughter");
@@ -149,11 +139,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesRepresentedSiblings()
-    {
+    public void JFK_IdentifiesRepresentedSiblings() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.JosephJr, 111, "Brother");
@@ -185,11 +174,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesPaternalGrandparents()
-    {
+    public void JFK_IdentifiesPaternalGrandparents() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results,
@@ -209,11 +197,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesRepresentedNiecesAndNephews()
-    {
+    public void JFK_IdentifiesRepresentedNiecesAndNephews() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.RobertShriverIII, 112, "Nephew");
@@ -242,11 +229,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesJacquelineAsWife()
-    {
+    public void JFK_IdentifiesJacquelineAsWife() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.Jacqueline, 1000, "Wife");
@@ -257,11 +243,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesWifesParentsAsInLaws()
-    {
+    public void JFK_IdentifiesWifesParentsAsInLaws() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results,
@@ -281,11 +266,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesWifesSiblingsAsInLaws()
-    {
+    public void JFK_IdentifiesWifesSiblingsAsInLaws() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results,
@@ -305,11 +289,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_IdentifiesSiblingsSpousesAsInLaws()
-    {
+    public void JFK_IdentifiesSiblingsSpousesAsInLaws() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.SargentShriver, 1111, "Brother-in-law");
@@ -332,33 +315,47 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void JFK_DoesNotIncludeInLawsSpousesFamily()
-    {
+    public void JFK_DoesNotIncludeInLawsSpousesFamily() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         Assert.Null(
             FindResult(results, family.JohnHagyMeyer));
     }
 
     // =====================================================
+    // 11. SECOND-DEGREE IN-LAWS AND BEYOND
+    // =====================================================
+
+    // [Fact]
+    // public void JFK_IdentifiesSecondDegreeInLawsAsUndefined() {
+    //     var family = new KennedyFamilyFixture();
+
+    //     var results = family.Identifier.Tree(family.JFK);
+
+    //     AssertRelationship(
+    //         results,
+    //         family.JohnHagyMeyer,
+    //         0, // Replace with the actual lineage value.
+    //         "Undefined");
+    // }
+
+    // =====================================================
     // 12. EXCLUDE UNRELATED STEP-RELATIONSHIPS
     // =====================================================
 
     [Fact]
-    public void JFK_DoesNotIdentifyUnconnectedStepchild()
-    {
+    public void JFK_DoesNotTreeUnconnectedStepchild() {
         var family = new KennedyFamilyFixture();
 
-        var stepChild = new FamilyPerson
-        {
+        var stepChild = new FamilyPerson {
             Id = 9001,
             Name = "Unrelated Stepchild",
             Gender = PersonGender.Male
         };
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         Assert.Null(FindResult(results, stepChild));
     }
@@ -368,11 +365,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void HistoricalMarriage_RemainsValidAfterSpouseDeath()
-    {
+    public void HistoricalMarriage_RemainsValidAfterSpouseDeath() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         AssertRelationship(
             results, family.Jacqueline, 1000, "Wife");
@@ -383,11 +379,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void Identify_DoesNotReturnDuplicatePeople()
-    {
+    public void Tree_DoesNotReturnDuplicatePeople() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         Assert.Equal(
             results.Count,
@@ -399,12 +394,11 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void Identify_CanBeCalledRepeatedly()
-    {
+    public void Tree_CanBeCalledRepeatedly() {
         var family = new KennedyFamilyFixture();
 
-        var first = family.Identifier.Identify(family.JFK);
-        var second = family.Identifier.Identify(family.JFK);
+        var first = family.Identifier.Tree(family.JFK);
+        var second = family.Identifier.Tree(family.JFK);
 
         Assert.Equal(first.Count, second.Count);
 
@@ -422,11 +416,10 @@ public class FamilyRelationsIdentifierTests
     // =====================================================
 
     [Fact]
-    public void Identify_PrintsLineageValuesForDiagnosis()
-    {
+    public void Tree_PrintsLineageValuesForDiagnosis() {
         var family = new KennedyFamilyFixture();
 
-        var results = family.Identifier.Identify(family.JFK);
+        var results = family.Identifier.Tree(family.JFK);
 
         PrintResults(results);
 

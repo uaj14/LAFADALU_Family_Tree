@@ -1,7 +1,6 @@
 namespace LafadaluFamilyTree.Models;
 
-public enum ParentChildType
-{
+public enum ParentChildType {
     Biological,
     Adoptive
 }
