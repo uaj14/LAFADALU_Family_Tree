@@ -89,9 +89,15 @@ namespace LAFADALU.Services
             ArgumentNullException.ThrowIfNull(startingPerson);
 
             var visited = new HashSet<int>();
+            var expanded = new HashSet<int>();
             var results = new List<FamilyRelationshipResult>();
 
-            Traverse(startingPerson, RelationSelf, visited, results);
+            Traverse(
+                startingPerson,
+                RelationSelf,
+                visited,
+                expanded,
+                results);
 
             return results;
         }
@@ -100,54 +106,48 @@ namespace LAFADALU.Services
             FamilyPerson? person,
             int lineage,
             HashSet<int> visited,
+            HashSet<int> expanded,
             List<FamilyRelationshipResult> results)
         {
-            // Preserve the original traversal's in-law depth limit.
             if (person is null || lineage >= 2000)
                 return;
 
-            if (!visited.Add(person.Id))
+            // A person can be marked visited before their recursive
+            // call, so visited alone cannot prevent duplicate expansion.
+            if (!expanded.Add(person.Id))
                 return;
+
+            visited.Add(person.Id);
 
             results.Add(new FamilyRelationshipResult(
                 person,
                 lineage,
                 GetRelationship(person.Gender, lineage)));
 
-            // Parents: the original algorithm follows these only when
-            // both parents exist and neither has already been visited.
+            // Parents: both must exist and both must be unvisited.
             if (person.Father is not null &&
                 person.Mother is not null &&
                 !visited.Contains(person.Father.Id) &&
                 !visited.Contains(person.Mother.Id))
             {
-                if (lineage == RelationSelf)
-                {
-                    Traverse(
-                        person.Father,
-                        lineage + RelationFather,
-                        visited,
-                        results);
+                visited.Add(person.Father.Id);
+                visited.Add(person.Mother.Id);
 
-                    Traverse(
-                        person.Mother,
-                        lineage + RelationMother,
-                        visited,
-                        results);
+                if (lineage == RelationSelf || lineage == RelationInLaw)
+                {
+                    Traverse(person.Father, lineage + RelationFather,
+                        visited, expanded, results);
+
+                    Traverse(person.Mother, lineage + RelationMother,
+                        visited, expanded, results);
                 }
                 else
                 {
-                    Traverse(
-                        person.Father,
-                        lineage + RelationParent,
-                        visited,
-                        results);
+                    Traverse(person.Father, lineage + RelationParent,
+                        visited, expanded, results);
 
-                    Traverse(
-                        person.Mother,
-                        lineage + RelationParent,
-                        visited,
-                        results);
+                    Traverse(person.Mother, lineage + RelationParent,
+                        visited, expanded, results);
                 }
             }
 
@@ -156,97 +156,98 @@ namespace LAFADALU.Services
             {
                 if (!visited.Contains(child.Id))
                 {
-                    Traverse(
-                        child,
-                        lineage + RelationChild,
-                        visited,
-                        results);
+                    visited.Add(child.Id);
+
+                    Traverse(child, lineage + RelationChild,
+                        visited, expanded, results);
                 }
             }
 
-            // Spouse: traversing this edge adds the in-law offset.
+            // Spouse
             if (person.Spouse is not null &&
                 !visited.Contains(person.Spouse.Id))
             {
-                Traverse(
-                    person.Spouse,
-                    lineage + RelationInLaw,
-                    visited,
-                    results);
+                visited.Add(person.Spouse.Id);
+
+                Traverse(person.Spouse, lineage + RelationInLaw,
+                    visited, expanded, results);
             }
         }
 
-        public static string GetRelationship(
-            PersonGender gender,
-            int lineage)
-        {
-            string suffix = string.Empty;
+        
+public static string GetRelationship(
+    PersonGender gender,
+    int lineage)
+{
+    string suffix = string.Empty;
 
-            if (lineage > RelationInLaw)
-            {
-                suffix = "-in-law";
-                lineage -= RelationInLaw;
-            }
+    if (lineage > RelationInLaw)
+    {
+        suffix = "-in-law";
+        lineage -= RelationInLaw;
+    }
 
-            int genderCode = (int)gender;
+    int genderCode = (int)gender;
 
-            return lineage switch
-            {
-                RelationSelf => "Starting point",
+    return lineage switch
+    {
+        RelationSelf => "Starting point",
 
-                RelationFather => "Father" + suffix,
-                RelationMother => "Mother" + suffix,
+        RelationFather => "Father" + suffix,
+        RelationMother => "Mother" + suffix,
 
-                RelationSibling => genderCode == Male
-                    ? "Brother" + suffix
-                    : "Sister" + suffix,
+        RelationSibling => genderCode == Male
+            ? "Brother" + suffix
+            : "Sister" + suffix,
 
-                RelationChild => genderCode == Male
-                    ? "Son" + suffix
-                    : "Daughter" + suffix,
+        RelationChild => genderCode == Male
+            ? "Son" + suffix
+            : "Daughter" + suffix,
 
-                RelationNephewNiece => genderCode == Male
-                    ? "Nephew" + suffix
-                    : "Niece" + suffix,
+        RelationNephewNiece => genderCode == Male
+            ? "Nephew" + suffix
+            : "Niece" + suffix,
 
-                RelationGrandchild => genderCode == Male
-                    ? "Grandson" + suffix
-                    : "Granddaughter" + suffix,
+        RelationGrandchild => genderCode == Male
+            ? "Grandson" + suffix
+            : "Granddaughter" + suffix,
 
-                RelationGrandnephewGrandniece => genderCode == Male
-                    ? "Grandnephew" + suffix
-                    : "Grandniece" + suffix,
+        RelationGrandnephewGrandniece => genderCode == Male
+            ? "Grandnephew" + suffix
+            : "Grandniece" + suffix,
 
-                RelationGreatGrandnephewGrandniece => genderCode == Male
-                    ? "Great Grandnephew" + suffix
-                    : "Great Grandniece" + suffix,
+        RelationGreatGrandnephewGrandniece => genderCode == Male
+            ? "Great Grandnephew" + suffix
+            : "Great Grandniece" + suffix,
 
-                RelationInLaw => genderCode == Male
-                    ? "Husband"
-                    : "Wife",
+        RelationInLaw => genderCode == Male
+            ? "Husband"
+            : "Wife",
 
-                RelationPaternalGrandparent => genderCode == Male
-                    ? "Paternal Grandfather" + suffix
-                    : "Paternal Grandmother" + suffix,
+        RelationPaternalGrandparent => genderCode == Male
+            ? "Paternal Grandfather" + suffix
+            : "Paternal Grandmother" + suffix,
 
-                RelationMaternalGrandparent => genderCode == Male
-                    ? "Maternal Grandfather" + suffix
-                    : "Maternal Grandmother" + suffix,
+        RelationMaternalGrandparent => genderCode == Male
+            ? "Maternal Grandfather" + suffix
+            : "Maternal Grandmother" + suffix,
 
-                RelationPaternalAuntUncle => genderCode == Male
-                    ? "Paternal Uncle" + suffix
-                    : "Paternal Aunt" + suffix,
+        RelationPaternalAuntUncle => genderCode == Male
+            ? "Paternal Uncle" + suffix
+            : "Paternal Aunt" + suffix,
 
-                RelationPaternalCousin => "Paternal Cousin" + suffix,
+        RelationPaternalCousin => "Paternal Cousin" + suffix,
 
-                RelationMaternalAuntUncle => genderCode == Male
-                    ? "Maternal Uncle" + suffix
-                    : "Maternal Aunt" + suffix,
+        RelationMaternalAuntUncle => genderCode == Male
+            ? "Maternal Uncle" + suffix
+            : "Maternal Aunt" + suffix,
 
-                RelationMaternalCousin => "Maternal Cousin" + suffix,
+        RelationMaternalCousin => "Maternal Cousin" + suffix,
 
-                _ => "Undefined" + suffix
-            };
-        }
+        _ => "Undefined" + suffix
+    };
+}
+
+
     }
 }
