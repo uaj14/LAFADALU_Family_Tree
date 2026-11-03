@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace LafadaluFamilyTree.Models;
 
@@ -13,6 +14,7 @@ public partial class FamilyMember {
     public string FirstName { get; set; } = null!;
 
     public string LastName { get; set; } = null!;
+    public GenderEnum Gender { get; set; }
 
     public DateOnly? BirthDate { get; set; }
 
@@ -32,9 +34,10 @@ public partial class FamilyMember {
 
     public virtual ICollection<Marriage> MarriageSpouse2s { get; set; } = new List<Marriage>();
 
+    public virtual ICollection<ParentChild> Children { get; set; } = new List<ParentChild>();
+
+    public virtual ICollection<ParentChild> Parents { get; set; } = new List<ParentChild>();
     public virtual User? User { get; set; }
-
-    public virtual ICollection<FamilyMember> Children { get; set; } = new List<FamilyMember>();
-
-    public virtual ICollection<FamilyMember> Parents { get; set; } = new List<FamilyMember>();
+    [NotMapped]
+    public bool Visited { get; set; }
 }

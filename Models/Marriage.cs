@@ -3,8 +3,7 @@ using System.Collections.Generic;
 
 namespace LafadaluFamilyTree.Models;
 
-public partial class Marriage
-{
+public partial class Marriage {
     public long Spouse1Id { get; set; }
 
     public long Spouse2Id { get; set; }
@@ -12,6 +11,8 @@ public partial class Marriage
     public DateOnly? DateMarried { get; set; }
 
     public DateOnly? DateDivorced { get; set; }
+
+    public long FamilyTreeId { get; set; }
 
     public virtual FamilyMember Spouse1 { get; set; } = null!;
 

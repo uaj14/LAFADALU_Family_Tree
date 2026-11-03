@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LafadaluFamilyTree")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+6e5082f6d28e0093b8ee5be9d99e8ea32e8c742f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+35ff401e845614861df984ccdcc4f418770a5729")]
 [assembly: System.Reflection.AssemblyProductAttribute("LafadaluFamilyTree")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LafadaluFamilyTree")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
