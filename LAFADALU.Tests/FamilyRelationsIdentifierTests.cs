@@ -352,7 +352,7 @@ public class FamilyRelationsIdentifierTests {
         var stepChild = new FamilyPerson {
             Id = 9001,
             Name = "Unrelated Stepchild",
-            Gender = PersonGender.Male
+            Gender = GenderEnum.Male
         };
 
         var results = family.Identifier.Tree(family.JFK);

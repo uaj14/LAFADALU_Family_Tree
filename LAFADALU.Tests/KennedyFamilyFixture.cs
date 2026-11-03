@@ -17,7 +17,7 @@ public class KennedyFamilyFixture {
 
     private FamilyPerson CreatePerson(
         string name,
-        PersonGender gender) {
+        GenderEnum gender) {
         return new FamilyPerson {
             Id = _nextId++,
             Name = name,
@@ -51,13 +51,13 @@ public class KennedyFamilyFixture {
         }
 
         foreach (var child in children) {
-            if (parent1?.Gender == PersonGender.Male)
+            if (parent1?.Gender == GenderEnum.Male)
                 child.Father = parent1;
 
             else if (parent1 != null)
                 child.Mother = parent1;
 
-            if (parent2?.Gender == PersonGender.Male)
+            if (parent2?.Gender == GenderEnum.Male)
                 child.Father = parent2;
 
             else if (parent2 != null)
@@ -177,11 +177,11 @@ public class KennedyFamilyFixture {
 
         Joseph = CreatePerson(
             "Joseph Patrick Kennedy Sr.",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         Rose = CreatePerson(
             "Rose Elizabeth Fitzgerald",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         // -------------------------------------------------
         // Their nine children
@@ -189,39 +189,39 @@ public class KennedyFamilyFixture {
 
         JosephJr = CreatePerson(
             "Joseph Patrick Kennedy Jr.",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         JFK = CreatePerson(
             "John Fitzgerald Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         Rosemary = CreatePerson(
             "Rosemary Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Kathleen = CreatePerson(
             "Kathleen Agnes Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Eunice = CreatePerson(
             "Eunice Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Patricia = CreatePerson(
             "Patricia Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Robert = CreatePerson(
             "Robert Francis Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         Jean = CreatePerson(
             "Jean Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Edward = CreatePerson(
             "Edward Moore Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         // -------------------------------------------------
         // JFK and Jacqueline
@@ -229,23 +229,23 @@ public class KennedyFamilyFixture {
 
         Jacqueline = CreatePerson(
             "Jacqueline Lee Bouvier Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Arabella = CreatePerson(
             "Arabella Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         Caroline = CreatePerson(
             "Caroline Bouvier Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         JohnJr = CreatePerson(
             "John Fitzgerald Kennedy Jr.",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         Patrick = CreatePerson(
             "Patrick Bouvier Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         // -------------------------------------------------
         // Jacqueline's family
@@ -253,23 +253,23 @@ public class KennedyFamilyFixture {
 
         JohnVernouBouvierIII = CreatePerson(
             "John Vernou Bouvier III",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         JanetNortonLee = CreatePerson(
             "Janet Norton Lee",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         CarolineLeeBouvier = CreatePerson(
             "Caroline Lee Bouvier",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         JohnHagyMeyer = CreatePerson(
             "John Hagy Meyer",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         JanetBouvier = CreatePerson(
             "Janet Bouvier",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         // -------------------------------------------------
         // Siblings' spouses
@@ -277,23 +277,23 @@ public class KennedyFamilyFixture {
 
         SargentShriver = CreatePerson(
             "Robert Sargent Shriver Jr.",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         PeterLawford = CreatePerson(
             "Peter Lawford",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         Ethel = CreatePerson(
             "Ethel Skakel Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         StephenSmith = CreatePerson(
             "Stephen Edward Smith",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         JoanBennett = CreatePerson(
             "Joan Bennett Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         // -------------------------------------------------
         // Eunice and Sargent Shriver's children
@@ -301,15 +301,15 @@ public class KennedyFamilyFixture {
 
         RobertShriverIII = CreatePerson(
             "Robert Sargent Shriver III",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         MariaShriver = CreatePerson(
             "Maria Owings Shriver",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         TimothyShriver = CreatePerson(
             "Timothy Perry Shriver",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         // -------------------------------------------------
         // Patricia and Peter Lawford's children
@@ -317,19 +317,19 @@ public class KennedyFamilyFixture {
 
         ChristopherLawford = CreatePerson(
             "Christopher Kennedy Lawford",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         SydneyLawford = CreatePerson(
             "Sydney Maleia Lawford",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         VictoriaLawford = CreatePerson(
             "Victoria Francis Lawford",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         RobinLawford = CreatePerson(
             "Robin Elizabeth Lawford",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         // -------------------------------------------------
         // Robert and Ethel's children
@@ -337,35 +337,35 @@ public class KennedyFamilyFixture {
 
         KathleenRFK = CreatePerson(
             "Kathleen Hartington Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         JosephRFK = CreatePerson(
             "Joseph Patrick Kennedy II",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         RobertRFKJr = CreatePerson(
             "Robert Francis Kennedy Jr.",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         DavidRFK = CreatePerson(
             "David Anthony Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         MaryCourtneyRFK = CreatePerson(
             "Mary Courtney Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         MichaelRFK = CreatePerson(
             "Michael LeMoyne Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         KerryRFK = CreatePerson(
             "Mary Kerry Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         ChristopherRFK = CreatePerson(
             "Christopher George Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         // -------------------------------------------------
         // Jean and Stephen Smith's children
@@ -373,11 +373,11 @@ public class KennedyFamilyFixture {
 
         StephenSmithJr = CreatePerson(
             "Stephen Edward Smith Jr.",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         WilliamSmith = CreatePerson(
             "William Kennedy Smith",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         // -------------------------------------------------
         // Edward and Joan's children
@@ -385,7 +385,7 @@ public class KennedyFamilyFixture {
 
         KaraKennedy = CreatePerson(
             "Kara Anne Kennedy",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         // -------------------------------------------------
         // JFK's paternal grandparents
@@ -393,11 +393,11 @@ public class KennedyFamilyFixture {
 
         PatrickJosephKennedy = CreatePerson(
             "Patrick Joseph Kennedy",
-            PersonGender.Male);
+            GenderEnum.Male);
 
         MaryAugustaHickey = CreatePerson(
             "Mary Augusta Hickey",
-            PersonGender.Female);
+            GenderEnum.Female);
 
         // =================================================
         // BUILD RELATIONSHIPS
