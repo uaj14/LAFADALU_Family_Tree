@@ -54,6 +54,9 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.DeathDate).HasColumnName("death_date");
             entity.Property(e => e.FamilyTreeId).HasColumnName("family_tree_id");
             entity.Property(e => e.FirstName).HasColumnName("first_name");
+            entity.Property(e => e.Gender)
+                .HasColumnName("gender")
+                .HasColumnType("gender");
             entity.Property(e => e.IsArchived).HasColumnName("is_archived");
             entity.Property(e => e.LastName).HasColumnName("last_name");
             entity.Property(e => e.PhotoUrl).HasColumnName("photo_url");

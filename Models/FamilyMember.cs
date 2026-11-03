@@ -14,6 +14,7 @@ public partial class FamilyMember {
     public string FirstName { get; set; } = null!;
 
     public string LastName { get; set; } = null!;
+    
     public GenderEnum Gender { get; set; }
 
     public DateOnly? BirthDate { get; set; }
