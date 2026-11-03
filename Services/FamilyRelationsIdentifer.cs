@@ -90,16 +90,28 @@ namespace LAFADALU.Services {
         // public IReadOnlyList<FamilyRelationshipResult> Tree(FamilyPerson user) {
         public IReadOnlyList<FamilyRelationshipResult> Tree(FamilyMember user) {
             _results.Clear();
-            _Tree_Recurse(user);
-
-            // Reset the visited value of each family member visited to false.
-            foreach (var person in TEMP_TRAVERSED_LIST) {
-                // Console.WriteLine($"Visited before: {person.Visited}");
-                person.Visited = false;
-                // Console.WriteLine($"Visited after: {person.Visited}\n");
+            try {
+                _Tree_Recurse(user);
+                return _results.AsReadOnly();
             }
-            TEMP_TRAVERSED_LIST.Clear();
-            return _results.AsReadOnly();
+            finally {
+                // Reset the Visited value of each family member visited.
+                foreach (var person in TEMP_TRAVERSED_LIST) {
+                    person.Visited = false;
+                }
+
+                TEMP_TRAVERSED_LIST.Clear();
+            }
+            // _Tree_Recurse(user);
+
+            // // Reset the visited value of each family member visited to false.
+            // foreach (var person in TEMP_TRAVERSED_LIST) {
+            //     // Console.WriteLine($"Visited before: {person.Visited}");
+            //     person.Visited = false;
+            //     // Console.WriteLine($"Visited after: {person.Visited}\n");
+            // }
+            // TEMP_TRAVERSED_LIST.Clear();
+            // return _results.AsReadOnly();
         }
 
         // private void _Tree_Recurse(FamilyPerson? user, int lineage = 0) {
@@ -200,8 +212,7 @@ namespace LAFADALU.Services {
                     if (lineage == 0 || lineage == RelationInLaw) {
                         _Tree_Recurse(father, lineage + RelationFather);
                         _Tree_Recurse(mother, lineage + RelationMother);
-                    }
-                    else {
+                    } else {
                         _Tree_Recurse(father, lineage + RelationParent);
                         _Tree_Recurse(mother, lineage + RelationParent);
                     }
@@ -219,14 +230,12 @@ namespace LAFADALU.Services {
                 }
             }
 
-           var spouses = user.MarriageSpouse1s
-                .Select(m => m.Spouse2)
-                .Concat(user.MarriageSpouse2s.Select(m => m.Spouse1));
+            var spouses = user.MarriageSpouse1s
+                 .Select(m => m.Spouse2)
+                 .Concat(user.MarriageSpouse2s.Select(m => m.Spouse1));
 
-            foreach (var spouse in spouses)
-            {
-                if (!spouse.Visited)
-                {
+            foreach (var spouse in spouses) {
+                if (!spouse.Visited) {
                     spouse.Visited = true;
 
                     _Tree_Recurse(
@@ -244,14 +253,11 @@ namespace LAFADALU.Services {
             string suffix = string.Empty;
             if (lineage >= 2 * RelationInLaw) {
                 return "Undefined";
-            }
-            else if (lineage > RelationInLaw) {
+            } else if (lineage > RelationInLaw) {
                 suffix = "-in-law";
                 // lineage -= RelationInLaw;
-            }
-            else if (lineage == RelationInLaw) {
-                if (genderCode == Male) { return "Husband"; }
-                else { return "Wife"; }
+            } else if (lineage == RelationInLaw) {
+                if (genderCode == Male) { return "Husband"; } else { return "Wife"; }
             }
 
             // Handle all other family relations types
