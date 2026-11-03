@@ -110,7 +110,8 @@ public class FamilyRelationsIntegrationTests {
         long personId,
         string expectedRelationship) {
         var result = Assert.Single(
-            relationships.Where(r => r.Person.Id == personId));
+            relationships,
+            r => r.Person.Id == personId);
 
         Assert.Equal(expectedRelationship, result.Relationship);
     }
@@ -121,9 +122,9 @@ public class FamilyRelationsIntegrationTests {
         string lastName,
         string expectedRelationship) {
         var result = Assert.Single(
-            relationships.Where(r =>
-                r.Person.FirstName == firstName &&
-                r.Person.LastName == lastName));
+            relationships,
+            r => r.Person.FirstName == firstName &&
+                r.Person.LastName == lastName);
 
         Assert.Equal(expectedRelationship, result.Relationship);
     }
