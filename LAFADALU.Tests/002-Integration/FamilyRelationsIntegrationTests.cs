@@ -105,6 +105,63 @@ public class FamilyRelationsIntegrationTests {
                 Assert.False(relationship.Person.Visited));
     }
 
+    [Fact]
+    public async Task FamilyRelationsAlgorithm_CanRunRepeatedlyOnSameGraph() {
+        // Arrange
+        var applicationDirectory = FindApplicationDirectory();
+
+        var configuration = new ConfigurationBuilder()
+            .SetBasePath(applicationDirectory)
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddEnvironmentVariables()
+            .Build();
+
+        var connectionString =
+            configuration.GetConnectionString("DefaultConnection");
+
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var options = new DbContextOptionsBuilder<FamilyTreeDbContext>()
+            .UseNpgsql(
+                connectionString!,
+                npgsqlOptions => {
+                    npgsqlOptions.MapEnum<GenderEnum>("gender");
+                    npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+                })
+            .Options;
+
+        await using var context = new FamilyTreeDbContext(options);
+
+        var startingPerson = await context.FamilyMembers
+            .SingleAsync(m =>
+                m.FirstName == "John Fitzgerald" &&
+                m.LastName == "Kennedy");
+
+        var loader = new FamilyRelationsDataLoader(context);
+
+        var familyGraph = await loader.LoadFamilyGraphAsync(
+            startingPerson.FamilyTreeId,
+            startingPerson.Id);
+
+        Assert.NotNull(familyGraph);
+
+        var identifier = new FamilyRelationsIdentifier();
+
+        // Act
+        var firstResults = identifier.Tree(familyGraph);
+        var secondResults = identifier.Tree(familyGraph);
+
+        // Assert
+        Assert.Equal(firstResults.Count, secondResults.Count);
+
+        Assert.Equal(
+            firstResults.Select(r => (r.Person.Id, r.Lineage, r.Relationship)),
+            secondResults.Select(r => (r.Person.Id, r.Lineage, r.Relationship)));
+
+        Assert.All(
+            secondResults,
+            result => Assert.False(result.Person.Visited));
+    }
     private static void AssertRelationship(
         IReadOnlyList<FamilyRelationshipResult> relationships,
         long personId,
