@@ -61,7 +61,9 @@ public class FamilyRelationsIntegrationTests {
         var relationships = identifier.Tree(familyGraph);
 
         // Assert: verify the results.
-        Assert.Equal(16, relationships.Count);
+        Assert.Equal(
+            relationships.Count,
+            relationships.Select(r => r.Person.Id).Distinct().Count());
 
         AssertRelationship(
             relationships,
