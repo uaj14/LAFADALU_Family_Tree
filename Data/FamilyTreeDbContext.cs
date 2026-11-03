@@ -172,6 +172,9 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.ParentId).HasColumnName("parent_id");
             entity.Property(e => e.ChildId).HasColumnName("child_id");
             entity.Property(e => e.FamilyTreeId).HasColumnName("family_tree_id");
+            entity.Property(e => e.Type)
+                .HasColumnName("type")
+                .HasColumnType("parent_child_type");
 
             entity.HasOne(d => d.Child).WithMany(p => p.Parents)
                 .HasPrincipalKey(p => new { p.FamilyTreeId, p.Id })

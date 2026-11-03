@@ -111,3 +111,12 @@ D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\obj\Debu
 D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\obj\Debug\net10.0\LAFADALU.Tests.pdb
 D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\obj\Debug\net10.0\LAFADALU.Tests.genruntimeconfig.cache
 D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\obj\Debug\net10.0\ref\LAFADALU.Tests.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Caching.Abstractions.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Caching.Memory.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.DependencyInjection.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.DependencyInjection.Abstractions.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Logging.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Logging.Abstractions.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Options.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Primitives.dll
+D:\College\CST8268 Project\LAFADALU\LAFADALU_Family_Tree\LAFADALU.Tests\bin\Debug\net10.0\Microsoft.Extensions.Configuration.Abstractions.dll
