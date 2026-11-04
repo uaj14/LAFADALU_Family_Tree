@@ -5,15 +5,15 @@
 *.userosscache
 *.sln.docstates
 
-# Build output
-bin/
-obj/
-debug/
-release/
-x64/
-x86/
+# Build output (all projects)
+**/bin/
+**/obj/
+**/[Dd]ebug/
+**/[Rr]elease/
+**/x64/
+**/x86/
 
-# NuGet packages (legacy packages.config projects)
+# NuGet packages
 packages/
 
 # Logs and temporary files
