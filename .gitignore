@@ -1,0 +1,42 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build output
+bin/
+obj/
+debug/
+release/
+x64/
+x86/
+
+# NuGet packages (legacy packages.config projects)
+packages/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.cache
+
+# Publishing output
+publish/
+PublishProfiles/
+
+# Node dependencies
+node_modules/
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Rider
+.idea/
+
+# Local secrets
+secrets.json
