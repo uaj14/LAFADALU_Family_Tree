@@ -1,4 +1,3 @@
-
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
 using LAFADALU.Services;
@@ -8,9 +7,8 @@ using Microsoft.Extensions.Configuration;
 namespace LAFADALU.Tests.Integration;
 
 public class FamilyRelationsIntegrationTests {
-    [Fact]
-    public async Task FamilyRelationsAlgorithm_WorksWithPostgreSql() {
-        // Arrange: load the application's existing configuration.
+    private const long FamilyTreeId = 2; private const string StartingPersonFirstName = "G3-1-M"; private const string StartingPersonLastName = "Synthetic Test";
+    private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
         var configuration = new ConfigurationBuilder()
@@ -24,7 +22,6 @@ public class FamilyRelationsIntegrationTests {
 
         Assert.False(string.IsNullOrWhiteSpace(connectionString));
 
-        // Configure the EF Core database context.
         var options = new DbContextOptionsBuilder<FamilyTreeDbContext>()
             .UseNpgsql(
                 connectionString!,
@@ -34,110 +31,24 @@ public class FamilyRelationsIntegrationTests {
                 })
             .Options;
 
-        await using var context = new FamilyTreeDbContext(options);
+        return new FamilyTreeDbContext(options);
+    }
 
-        // Arrange: find the starting person in PostgreSQL.
-        var startingPerson = await context.FamilyMembers
-            .SingleOrDefaultAsync(m =>
-                m.FirstName == "John Fitzgerald" &&
-                m.LastName == "Kennedy");
-
-        Assert.NotNull(startingPerson);
-
-        var familyTreeId = startingPerson.FamilyTreeId;
-
-        // Act: load the family graph.
-        var loader = new FamilyRelationsDataLoader(context);
-
-        var familyGraph = await loader.LoadFamilyGraphAsync(
-            familyTreeId,
-            startingPerson.Id);
-
-        Assert.NotNull(familyGraph);
-
-        // Act: calculate the family relationships.
-        var identifier = new FamilyRelationsIdentifier();
-
-        var relationships = identifier.Tree(familyGraph);
-
-        // Assert: verify the results.
-        Assert.Equal(
-            relationships.Count,
-            relationships.Select(r => r.Person.Id).Distinct().Count());
-
-        AssertRelationship(
-            relationships,
-            startingPerson.Id,
-            "Starting point");
-
-        AssertRelationship(
-            relationships,
-            "Joseph Patrick",
-            "Kennedy",
-            "Father");
-
-        AssertRelationship(
-            relationships,
-            "Rose Elizabeth Fitzgerald",
-            "Kennedy",
-            "Mother");
-
-        AssertRelationship(
-            relationships,
-            "Jacqueline Lee Bouvier",
-            "Kennedy",
-            "Wife");
-
-        AssertRelationship(
-            relationships,
-            "Caroline Bouvier",
-            "Kennedy",
-            "Daughter");
-
-        AssertRelationship(
-            relationships,
-            "Robert Francis",
-            "Kennedy",
-            "Brother");
-
-        // Verify that the algorithm reset the Visited flags.
-        Assert.All(
-            relationships,
-            relationship =>
-                Assert.False(relationship.Person.Visited));
+    private static async Task<FamilyMember> GetStartingPersonAsync(
+        FamilyTreeDbContext context) {
+        return await context.FamilyMembers.SingleAsync(m =>
+            m.FamilyTreeId == FamilyTreeId &&
+            m.FirstName == StartingPersonFirstName &&
+            m.LastName == StartingPersonLastName);
     }
 
     [Fact]
-    public async Task FamilyRelationsAlgorithm_CanRunRepeatedlyOnSameGraph() {
-        // Arrange
-        var applicationDirectory = FindApplicationDirectory();
+    public async Task FamilyRelationsAlgorithm_WorksWithPostgreSql() {
+        await using var context = await CreateDbContextAsync();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(applicationDirectory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var startingPerson = await GetStartingPersonAsync(context);
 
-        var connectionString =
-            configuration.GetConnectionString("DefaultConnection");
-
-        Assert.False(string.IsNullOrWhiteSpace(connectionString));
-
-        var options = new DbContextOptionsBuilder<FamilyTreeDbContext>()
-            .UseNpgsql(
-                connectionString!,
-                npgsqlOptions => {
-                    npgsqlOptions.MapEnum<GenderEnum>("gender");
-                    npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
-                })
-            .Options;
-
-        await using var context = new FamilyTreeDbContext(options);
-
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == "John Fitzgerald" &&
-                m.LastName == "Kennedy");
+        Assert.Equal(GenderEnum.Male, startingPerson.Gender);
 
         var loader = new FamilyRelationsDataLoader(context);
 
@@ -149,21 +60,95 @@ public class FamilyRelationsIntegrationTests {
 
         var identifier = new FamilyRelationsIdentifier();
 
-        // Act
+        var relationships = identifier.Tree(familyGraph);
+
+        Assert.Equal(
+            relationships.Count,
+            relationships.Select(r => r.Person.Id).Distinct().Count());
+
+        AssertRelationship(
+            relationships,
+            startingPerson.Id,
+            "Starting point");
+
+        AssertRelationship(
+            relationships,
+            "G3-2-F-Spouse",
+            "Synthetic Test",
+            "Wife");
+
+        AssertRelationship(
+            relationships,
+            "G2-1-M",
+            "Synthetic Test",
+            "Father");
+
+        AssertRelationship(
+            relationships,
+            "G2-2-F-Spouse",
+            "Synthetic Test",
+            "Mother");
+
+        AssertRelationship(
+            relationships,
+            "G4-1-M",
+            "Synthetic Test",
+            "Son");
+
+        AssertRelationship(
+            relationships,
+            "G4-3-F",
+            "Synthetic Test",
+            "Daughter");
+
+        AssertRelationship(
+            relationships,
+            "G3-3-F",
+            "Synthetic Test",
+            "Sister");
+
+        Assert.All(
+            relationships,
+            relationship =>
+                Assert.False(relationship.Person.Visited));
+    }
+
+    [Fact]
+    public async Task FamilyRelationsAlgorithm_CanRunRepeatedlyOnSameGraph() {
+        await using var context = await CreateDbContextAsync();
+
+        var startingPerson = await GetStartingPersonAsync(context);
+
+        var loader = new FamilyRelationsDataLoader(context);
+
+        var familyGraph = await loader.LoadFamilyGraphAsync(
+            startingPerson.FamilyTreeId,
+            startingPerson.Id);
+
+        Assert.NotNull(familyGraph);
+
+        var identifier = new FamilyRelationsIdentifier();
+
         var firstResults = identifier.Tree(familyGraph);
         var secondResults = identifier.Tree(familyGraph);
 
-        // Assert
         Assert.Equal(firstResults.Count, secondResults.Count);
 
         Assert.Equal(
-            firstResults.Select(r => (r.Person.Id, r.Lineage, r.Relationship)),
-            secondResults.Select(r => (r.Person.Id, r.Lineage, r.Relationship)));
+            firstResults.Select(r => (
+                r.Person.Id,
+                r.Lineage,
+                r.Relationship)),
+            secondResults.Select(r => (
+                r.Person.Id,
+                r.Lineage,
+                r.Relationship)));
 
         Assert.All(
             secondResults,
             result => Assert.False(result.Person.Visited));
     }
+
     private static void AssertRelationship(
         IReadOnlyList<FamilyRelationshipResult> relationships,
         long personId,
@@ -183,7 +168,7 @@ public class FamilyRelationsIntegrationTests {
         var result = Assert.Single(
             relationships,
             r => r.Person.FirstName == firstName &&
-                r.Person.LastName == lastName);
+                 r.Person.LastName == lastName);
 
         Assert.Equal(expectedRelationship, result.Relationship);
     }
@@ -191,9 +176,9 @@ public class FamilyRelationsIntegrationTests {
     private static string FindApplicationDirectory() {
         var startingDirectories = new[]
         {
-            AppContext.BaseDirectory,
-            Directory.GetCurrentDirectory()
-        };
+        AppContext.BaseDirectory,
+        Directory.GetCurrentDirectory()
+    };
 
         foreach (var startingDirectory in startingDirectories) {
             var directory = new DirectoryInfo(startingDirectory);

@@ -1,4 +1,3 @@
-
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
 using LAFADALU.Services;
@@ -8,9 +7,7 @@ using Microsoft.Extensions.Configuration;
 namespace LAFADALU.Tests.Integration;
 
 public class FamilyRelationsDataLoaderTests {
-    private const string StartingPersonFirstName = "John Fitzgerald";
-    private const string StartingPersonLastName = "Kennedy";
-
+    private const string StartingPersonFirstName = "G3-1-M"; private const string StartingPersonLastName = "Synthetic Test"; private const long FamilyTreeId = 2;
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
@@ -37,24 +34,25 @@ public class FamilyRelationsDataLoaderTests {
         return new FamilyTreeDbContext(options);
     }
 
+    private static async Task<FamilyMember> GetStartingPersonAsync(
+        FamilyTreeDbContext context) {
+        return await context.FamilyMembers.SingleAsync(m =>
+            m.FamilyTreeId == FamilyTreeId &&
+            m.FirstName == StartingPersonFirstName &&
+            m.LastName == StartingPersonLastName);
+    }
+
     [Fact]
     public async Task LoadFamilyGraph_ExistingStartingPerson_ReturnsStartingPerson() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
         Assert.Equal(startingPerson.Id, result.Id);
         Assert.Equal(startingPerson.FamilyTreeId, result.FamilyTreeId);
@@ -62,64 +60,45 @@ public class FamilyRelationsDataLoaderTests {
 
     [Fact]
     public async Task LoadFamilyGraph_NonexistentStartingPerson_ReturnsNull() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
-            familyTreeId: 1,
+            familyTreeId: FamilyTreeId,
             startingPersonId: -1);
 
-        // Assert
         Assert.Null(result);
     }
 
     [Fact]
     public async Task LoadFamilyGraph_StartingPersonFromAnotherTree_ReturnsNull() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
-            familyTreeId: startingPerson.FamilyTreeId + 1,
+            familyTreeId: FamilyTreeId + 1,
             startingPersonId: startingPerson.Id);
 
-        // Assert
         Assert.Null(result);
     }
 
     [Fact]
     public async Task LoadFamilyGraph_ConnectsParentChildNavigationProperties() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
-
-        // The starting person's parents should reference the starting person
-        // as their child.
-        Assert.NotEmpty(result.Parents);
+        Assert.Equal(2, result.Parents.Count);
+        Assert.Equal(2, result.Children.Count);
 
         foreach (var parentRelation in result.Parents) {
             Assert.Same(result, parentRelation.Child);
@@ -130,8 +109,6 @@ public class FamilyRelationsDataLoaderTests {
                 parentRelation.Parent.Children);
         }
 
-        // The starting person's children should reference the starting person
-        // as their parent.
         foreach (var childRelation in result.Children) {
             Assert.Same(result, childRelation.Parent);
             Assert.NotNull(childRelation.Child);
@@ -144,25 +121,17 @@ public class FamilyRelationsDataLoaderTests {
 
     [Fact]
     public async Task LoadFamilyGraph_ConnectsMarriageNavigationProperties() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
 
-        // Verify marriages where the starting person is spouse 1.
         foreach (var marriage in result.MarriageSpouse1s) {
             Assert.Same(result, marriage.Spouse1);
             Assert.NotNull(marriage.Spouse2);
@@ -172,7 +141,6 @@ public class FamilyRelationsDataLoaderTests {
                 marriage.Spouse2.MarriageSpouse2s);
         }
 
-        // Verify marriages where the starting person is spouse 2.
         foreach (var marriage in result.MarriageSpouse2s) {
             Assert.Same(result, marriage.Spouse2);
             Assert.NotNull(marriage.Spouse1);
@@ -182,29 +150,21 @@ public class FamilyRelationsDataLoaderTests {
                 marriage.Spouse1.MarriageSpouse1s);
         }
 
-        // Verify that at least one current marriage was loaded.
         Assert.NotEmpty(
             result.MarriageSpouse1s.Concat(result.MarriageSpouse2s));
     }
 
     [Fact]
     public async Task LoadFamilyGraph_ExcludesDivorcedMarriages() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
 
         var marriages = result.MarriageSpouse1s
@@ -217,22 +177,15 @@ public class FamilyRelationsDataLoaderTests {
 
     [Fact]
     public async Task LoadFamilyGraph_AllParentChildRelationshipsBelongToRequestedTree() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
 
         var allMembers = result.Parents
@@ -251,25 +204,17 @@ public class FamilyRelationsDataLoaderTests {
         }
     }
 
-
     [Fact]
     public async Task LoadFamilyGraph_AllMarriagesBelongToRequestedTree() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
 
         var marriages = result.MarriageSpouse1s
@@ -295,17 +240,11 @@ public class FamilyRelationsDataLoaderTests {
 
     [Fact]
     public async Task LoadFamilyGraph_RepeatedCalls_ReturnIndependentGraphs() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var firstResult = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
@@ -314,16 +253,12 @@ public class FamilyRelationsDataLoaderTests {
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(firstResult);
         Assert.NotNull(secondResult);
 
         Assert.Equal(firstResult.Id, secondResult.Id);
-
-        // AsNoTracking should produce separate entity instances.
         Assert.NotSame(firstResult, secondResult);
 
-        // Navigation collections should also be independent.
         Assert.NotSame(firstResult.Parents, secondResult.Parents);
         Assert.NotSame(firstResult.Children, secondResult.Children);
 
@@ -338,38 +273,28 @@ public class FamilyRelationsDataLoaderTests {
 
     [Fact]
     public async Task LoadFamilyGraph_EmptyFamilyTree_ReturnsNull() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             familyTreeId: long.MaxValue,
             startingPersonId: long.MaxValue);
 
-        // Assert
         Assert.Null(result);
     }
 
     [Fact]
     public async Task LoadFamilyGraph_EntireConnectedGraph_HasConsistentRelationships() {
-        // Arrange
         await using var context = await CreateDbContextAsync();
 
-        var startingPerson = await context.FamilyMembers
-            .SingleAsync(m =>
-                m.FirstName == StartingPersonFirstName &&
-                m.LastName == StartingPersonLastName);
-
+        var startingPerson = await GetStartingPersonAsync(context);
         var loader = new FamilyRelationsDataLoader(context);
 
-        // Act
         var result = await loader.LoadFamilyGraphAsync(
             startingPerson.FamilyTreeId,
             startingPerson.Id);
 
-        // Assert
         Assert.NotNull(result);
 
         var visited = new HashSet<long>();
@@ -381,12 +306,10 @@ public class FamilyRelationsDataLoaderTests {
         while (queue.Count > 0) {
             var member = queue.Dequeue();
 
-            // Every connected member must belong to the requested tree.
             Assert.Equal(
                 startingPerson.FamilyTreeId,
                 member.FamilyTreeId);
 
-            // Verify parent relationships.
             foreach (var relationship in member.Parents) {
                 Assert.Equal(
                     startingPerson.FamilyTreeId,
@@ -404,7 +327,6 @@ public class FamilyRelationsDataLoaderTests {
                 }
             }
 
-            // Verify child relationships.
             foreach (var relationship in member.Children) {
                 Assert.Equal(
                     startingPerson.FamilyTreeId,
@@ -422,7 +344,6 @@ public class FamilyRelationsDataLoaderTests {
                 }
             }
 
-            // Verify marriages where this member is spouse 1.
             foreach (var marriage in member.MarriageSpouse1s) {
                 Assert.Equal(
                     startingPerson.FamilyTreeId,
@@ -440,7 +361,6 @@ public class FamilyRelationsDataLoaderTests {
                 }
             }
 
-            // Verify marriages where this member is spouse 2.
             foreach (var marriage in member.MarriageSpouse2s) {
                 Assert.Equal(
                     startingPerson.FamilyTreeId,
@@ -459,18 +379,15 @@ public class FamilyRelationsDataLoaderTests {
             }
         }
 
-        // Ensure that the test actually traversed beyond the starting person.
-        Assert.True(
-            visited.Count > 1,
-            "The family graph should contain more than the starting person.");
+        Assert.Equal(62, visited.Count);
     }
 
     private static string FindApplicationDirectory() {
         var startingDirectories = new[]
         {
-            AppContext.BaseDirectory,
-            Directory.GetCurrentDirectory()
-        };
+        AppContext.BaseDirectory,
+        Directory.GetCurrentDirectory()
+    };
 
         foreach (var startingDirectory in startingDirectories) {
             var directory = new DirectoryInfo(startingDirectory);
