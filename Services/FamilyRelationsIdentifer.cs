@@ -204,6 +204,7 @@ namespace LAFADALU.Services {
                 .Select(p => p.Parent)
                 .FirstOrDefault(p => p.Gender == GenderEnum.Female);
 
+            // Checks case where both father and mother are available.
             if (father is not null && mother is not null) {
                 if (!father.Visited && !mother.Visited) {
                     father.Visited = true;
@@ -218,6 +219,9 @@ namespace LAFADALU.Services {
                     }
                 }
             }
+
+            // Checks case where only one parent is available.
+            // [To be implemented]
 
             if (user.Children is not null) {
                 foreach (var childRelation in user.Children) {
