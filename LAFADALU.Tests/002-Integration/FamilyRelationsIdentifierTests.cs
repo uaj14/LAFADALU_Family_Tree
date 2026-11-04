@@ -169,7 +169,28 @@ public class FamilyRelationsIdentifierTests {
         AssertRelationship(results,
             "G5-15-F", "Grandniece", 113);
     }
-    
+
+    [Fact]
+    public async Task Tree_IdentifiesHusband() {
+        var results = await GetRelationshipsAsync(
+            "G3-2-F-Spouse",
+            "Synthetic Test");
+
+        AssertRelationship(results,
+            "G3-1-M", "Synthetic Test",
+            "Husband", 1000);
+    }
+
+    [Fact]
+    public async Task Tree_IdentifiesWife() {
+        var results = await GetRelationshipsAsync(
+            "G3-1-M",
+            "Synthetic Test");
+
+        AssertRelationship(results,
+            "G3-2-F-Spouse", "Synthetic Test",
+            "Wife", 1000);
+    }
 
     private static async Task<IReadOnlyList<FamilyRelationshipResult>> GetRelationshipsAsync() {
         await using var context = await CreateDbContextAsync();
