@@ -1,0 +1,77 @@
+.treeview { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 0; min-width: 0; height: 100%; }
+.treeview-bar {
+  display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.6rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.treeview-bar .ctl { display: grid; gap: 0.15rem; font-size: 0.74rem; font-weight: 600; color: var(--muted); }
+.treeview-bar .ctl .input { padding: 0.35rem 0.5rem; font-size: var(--step--1); width: auto; max-width: 13rem; }
+.treeview-bar-spacer { flex: 1; }
+.zoom { display: flex; gap: 0.3rem; align-items: center; }
+.zoom .btn-icon { font-size: 1.1rem; line-height: 1; }
+
+.search { position: relative; width: min(18rem, 100%); align-self: flex-end; }
+.search .input { padding: 0.45rem 0.6rem; font-size: var(--step--1); }
+.search-list {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; list-style: none; margin: 0; padding: 0.3rem;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 10px 30px rgba(29, 43, 58, 0.18);
+}
+.search-list li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.55rem; border-radius: var(--r-sm); cursor: pointer; font-size: var(--step--1); }
+.search-list li.active { background: var(--accent-soft); }
+.search-list li span:first-child { font-weight: 600; }
+.search-empty { color: var(--muted); cursor: default !important; }
+
+.treeview-body { position: relative; min-height: 0; overflow: hidden; }
+
+.legend {
+  position: absolute; left: 1rem; bottom: 1rem; display: flex; gap: 1rem; flex-wrap: wrap;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line);
+  padding: 0.45rem 0.75rem; border-radius: var(--r-md); font-size: 0.74rem; color: var(--muted);
+}
+.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.lg-bio { stroke: #8a949c; stroke-width: 2; }
+.lg-adopt { stroke: #8a949c; stroke-width: 2; stroke-dasharray: 5 4; }
+.lg-mar { stroke: var(--marriage); stroke-width: 2; }
+.lg-mar-c { fill: var(--surface); stroke: var(--marriage); stroke-width: 1.6; }
+.lg-path { stroke: #d49a1c; stroke-width: 3.5; }
+
+.treeview-alert { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 2; display: grid; gap: 0.5rem; width: min(36rem, calc(100% - 2rem)); }
+
+.person-panel {
+  position: absolute; top: 1rem; right: 1rem; bottom: 1rem; width: min(22rem, calc(100% - 2rem));
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 1.25rem; overflow: auto; display: flex; flex-direction: column; gap: 0.9rem;
+  box-shadow: 0 16px 40px rgba(29, 43, 58, 0.16);
+  animation: panel-in 0.2s ease-out;
+}
+@keyframes panel-in { from { opacity: 0; transform: translateX(12px); } }
+.person-panel h2 { font-size: var(--step-2); padding-right: 2rem; }
+.person-panel .dates { font-family: var(--font-record); color: var(--muted); margin-top: -0.6rem; }
+.person-panel .close { position: absolute; top: 0.75rem; right: 0.75rem; }
+.rel-summary { display: grid; gap: 0.5rem; padding: 0.8rem; background: var(--highlight-soft); border-radius: var(--r-md); }
+.rel-line { font-size: var(--step-0); }
+.rel-line strong { font-family: var(--font-record); font-size: var(--step-1); }
+.panel-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.panel-add { display: grid; gap: 0.4rem; border-top: 1px solid var(--line); padding-top: 0.9rem; }
+.panel-add div { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+@media (max-width: 40rem) {
+  .person-panel { top: auto; height: 55%; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; width: auto; }
+  .legend { display: none; }
+  .treeview-bar .ctl .input { max-width: 9rem; }
+}
+
+@media (max-width: 40rem) {
+  .treeview-bar { flex-wrap: nowrap; overflow-x: auto; padding: 0.5rem 0.75rem; gap: 0.5rem; }
+  .treeview-bar > * { flex: none; }
+  .search { width: 12rem; }
+  .treeview-bar-spacer { display: none; }
+}
+
+/* Keep phone controls discoverable and allow the search menu to open over the chart. */
+@media (max-width: 40rem) {
+  .treeview-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .treeview-bar .search { width: 100%; grid-column: 1 / -1; }
+  .treeview-bar .ctl { min-width: 0; }
+  .treeview-bar .ctl .input { width: 100%; max-width: none; min-width: 0; }
+  .treeview-bar .zoom { grid-column: 1 / -1; overflow-x: auto; }
+}
