@@ -128,6 +128,21 @@ public class FamilyRelationsIdentifierTests {
     }
 
     [Fact]
+    public async Task Tree_IdentifiesMaternalCousins() {
+        var results = await GetRelationshipsAsync(
+            "G3-5-M",
+            "Synthetic Test");
+
+        AssertRelationship(results,
+            "G3-1-M", "Synthetic Test",
+            "Maternal Cousin", 222);
+
+        AssertRelationship(results,
+            "G3-3-F", "Synthetic Test",
+            "Maternal Cousin", 222);
+    }
+
+    [Fact]
     public async Task Tree_IdentifiesNiecesAndNephews() {
         var results = await GetRelationshipsAsync();
 
@@ -154,10 +169,9 @@ public class FamilyRelationsIdentifierTests {
         AssertRelationship(results,
             "G5-15-F", "Grandniece", 113);
     }
+    
 
-    private static async Task<IReadOnlyList<FamilyRelationshipResult>>
-        GetRelationshipsAsync() {
-
+    private static async Task<IReadOnlyList<FamilyRelationshipResult>> GetRelationshipsAsync() {
         await using var context = await CreateDbContextAsync();
 
         var startingPerson = await context.FamilyMembers
@@ -179,8 +193,30 @@ public class FamilyRelationsIdentifierTests {
         return identifier.Tree(startingMember);
     }
 
-    private static void AssertRelationship(
-        IReadOnlyList<FamilyRelationshipResult> relationships,
+    private static async Task<IReadOnlyList<FamilyRelationshipResult>> GetRelationshipsAsync(
+            string firstName,
+            string lastName) {
+        await using var context = await CreateDbContextAsync();
+
+        var startingPerson = await context.FamilyMembers
+            .SingleAsync(m =>
+                m.FirstName == firstName &&
+                m.LastName == lastName);
+
+        var loader = new FamilyRelationsDataLoader(context);
+
+        var startingMember = await loader.LoadFamilyGraphAsync(
+            startingPerson.FamilyTreeId,
+            startingPerson.Id);
+
+        Assert.NotNull(startingMember);
+
+        var identifier = new FamilyRelationsIdentifier();
+
+        return identifier.Tree(startingMember);
+    }
+
+    private static void AssertRelationship(IReadOnlyList<FamilyRelationshipResult> relationships,
         string firstName,
         string expectedRelationship,
         int expectedLineage) {
@@ -192,6 +228,22 @@ public class FamilyRelationsIdentifierTests {
 
         Assert.Equal(expectedRelationship, result.Relationship);
 
+        Assert.Equal(expectedLineage, result.Lineage);
+    }
+
+    private static void AssertRelationship(
+        IReadOnlyList<FamilyRelationshipResult> relationships,
+        string firstName,
+        string lastName,
+        string expectedRelationship,
+        int expectedLineage) {
+
+        var result = Assert.Single(
+            relationships,
+            r => r.Person.FirstName == firstName &&
+                r.Person.LastName == lastName);
+
+        Assert.Equal(expectedRelationship, result.Relationship);
         Assert.Equal(expectedLineage, result.Lineage);
     }
 
