@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LAFADALU.Tests/LAFADALU.Tests.csproj" />
+  <Project Path="LafadaluFamilyTree.csproj" />
+</Solution>
