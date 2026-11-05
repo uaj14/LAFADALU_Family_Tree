@@ -268,8 +268,7 @@ public class FamilyRelationsIdentifierTests {
         Assert.Equal(expectedLineage, result.Lineage);
     }
 
-    private static async Task<FamilyTreeDbContext>
-        CreateDbContextAsync() {
+    private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
 
         var directory = FindApplicationDirectory();
 

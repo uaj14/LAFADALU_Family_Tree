@@ -5,22 +5,17 @@ using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
 using Microsoft.EntityFrameworkCore;
 
-namespace LAFADALU.Services
-{
-    public class FamilyRelationsDataLoader
-    {
+namespace LAFADALU.Services {
+    public class FamilyRelationsDataLoader {
         private readonly FamilyTreeDbContext _context;
 
-        public FamilyRelationsDataLoader(
-            FamilyTreeDbContext context)
-        {
+        public FamilyRelationsDataLoader(FamilyTreeDbContext context) {
             _context = context;
         }
 
         public async Task<FamilyMember?> LoadFamilyGraphAsync(
             long familyTreeId,
-            long startingPersonId)
-        {
+            long startingPersonId) {
             // Retrieve all members belonging to this family tree.
             var members = await _context.FamilyMembers
                 .AsNoTracking()
@@ -36,8 +31,7 @@ namespace LAFADALU.Services
             // Find the starting person.
             if (!membersById.TryGetValue(
                 startingPersonId,
-                out var startingPerson))
-            {
+                out var startingPerson)) {
                 return null;
             }
 
@@ -50,8 +44,7 @@ namespace LAFADALU.Services
                 .ToListAsync();
 
             // Connect parents and children.
-            foreach (var relation in parentChildRelations)
-            {
+            foreach (var relation in parentChildRelations) {
                 var parent = membersById[relation.ParentId];
                 var child = membersById[relation.ChildId];
 
@@ -72,8 +65,7 @@ namespace LAFADALU.Services
                 .ToListAsync();
 
             // Connect spouses.
-            foreach (var marriage in marriages)
-            {
+            foreach (var marriage in marriages) {
                 var spouse1 = membersById[marriage.Spouse1Id];
                 var spouse2 = membersById[marriage.Spouse2Id];
 
