@@ -83,14 +83,14 @@ WITH people (
     (
         'Joseph Patrick',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1888-09-06',
         NULL::date
     ),
     (
         'Rose Elizabeth Fitzgerald',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1890-07-22',
         NULL::date
     ),
@@ -99,63 +99,63 @@ WITH people (
     (
         'Joseph Patrick Jr.',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1915-07-25',
         DATE '1944-08-12'
     ),
     (
         'John Fitzgerald',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1917-05-29',
         DATE '1963-11-22'
     ),
     (
         'Rose Marie',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1918-09-13',
         NULL::date
     ),
     (
         'Kathleen Agnes',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1920-02-20',
         DATE '1948-05-13'
     ),
     (
         'Eunice Mary',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1921-07-10',
         NULL::date
     ),
     (
         'Patricia Helen',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1924-05-06',
         NULL::date
     ),
     (
         'Robert Francis',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1925-11-20',
         NULL::date
     ),
     (
         'Jean Ann',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1928-02-20',
         NULL::date
     ),
     (
         'Edward Moore',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1932-02-22',
         NULL::date
     ),
@@ -164,7 +164,7 @@ WITH people (
     (
         'Jacqueline Lee Bouvier',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1929-07-28',
         NULL::date
     ),
@@ -173,28 +173,28 @@ WITH people (
     (
         'Arabella',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1956-08-23',
         DATE '1956-08-23'
     ),
     (
         'Caroline Bouvier',
         'Kennedy',
-        'female'::public.family_gender,
+        'female'::public.gender,
         DATE '1957-11-27',
         NULL::date
     ),
     (
         'John Fitzgerald Jr.',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1960-11-25',
         NULL::date
     ),
     (
         'Patrick Bouvier',
         'Kennedy',
-        'male'::public.family_gender,
+        'male'::public.gender,
         DATE '1963-08-07',
         DATE '1963-08-09'
     )
@@ -275,12 +275,14 @@ WITH relationships (parent_name, child_name) AS (
 INSERT INTO public.parent_child (
     parent_id,
     child_id,
-    type
+    type,
+    family_tree_id
 )
 SELECT
     parent.id,
     child.id,
-    'biological'::public.parent_child_type
+    'biological'::public.parent_child_type,
+    t.id
 FROM relationships r
 JOIN public.family_member parent
     ON parent.first_name = r.parent_name
@@ -320,12 +322,14 @@ WITH marriages_to_insert (
 INSERT INTO public.marriages (
     spouse1_id,
     spouse2_id,
-    date_married
+    date_married,
+    family_tree_id
 )
 SELECT
     a.id,
     b.id,
-    m.date_married
+    m.date_married,
+    t.id
 FROM marriages_to_insert m
 JOIN public.family_member a
     ON a.first_name = m.spouse1_name
