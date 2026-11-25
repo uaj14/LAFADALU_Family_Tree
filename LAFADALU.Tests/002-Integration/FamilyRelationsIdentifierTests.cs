@@ -1,4 +1,3 @@
-
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
 using LAFADALU.Services;
@@ -7,6 +6,24 @@ using Microsoft.Extensions.Configuration;
 
 namespace LAFADALU.Tests.Integration;
 
+
+/// <summary>
+/// Contains integration tests for the FamilyRelationsIdentifier service.
+///
+/// These tests verify that the family relationship identification
+/// algorithm correctly identifies different family relationships
+/// and calculates their corresponding lineage codes.
+///
+/// The tests use the synthetic family dataset stored in family tree 2,
+/// with G3-1-M serving as the default starting person.
+///
+/// The tests validate identification of immediate and extended family
+/// relationships, including parents, grandparents, siblings, children,
+/// aunts, uncles, cousins, nieces, nephews and spouses.
+///
+/// Additional tests verify traversal-state cleanup when exceptions
+/// occur during relationship identification.
+/// </summary>
 public class FamilyRelationsIdentifierTests {
 
     private const long TestFamilyTreeId = 2;
@@ -14,6 +31,10 @@ public class FamilyRelationsIdentifierTests {
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
 
+    /// <summary>
+    /// Tests that Visited flags are reset when relationship traversal
+    /// throws an exception.
+    /// </summary>
     [Fact]
     public async Task Tree_WhenTraversalThrows_ResetsVisitedFlags() {
         await using var context = await CreateDbContextAsync();
@@ -51,6 +72,9 @@ public class FamilyRelationsIdentifierTests {
         }
     }
 
+    /// <summary>
+    /// Tests identification of the starting person's father and mother.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesParents() {
         var results = await GetRelationshipsAsync();
@@ -62,6 +86,9 @@ public class FamilyRelationsIdentifierTests {
             "G2-2-F-Spouse", "Mother", 210);
     }
 
+    /// <summary>
+    /// Tests identification of paternal grandparents.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesPaternalGrandparents() {
         var results = await GetRelationshipsAsync();
@@ -75,6 +102,9 @@ public class FamilyRelationsIdentifierTests {
             "Paternal Grandmother", 120);
     }
 
+    /// <summary>
+    /// Tests identification of brothers and sisters.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesBrothersAndSisters() {
         var results = await GetRelationshipsAsync();
@@ -83,6 +113,9 @@ public class FamilyRelationsIdentifierTests {
             "G3-3-F", "Sister", 111);
     }
 
+    /// <summary>
+    /// Tests identification of sons and daughters.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesSonsAndDaughters() {
         var results = await GetRelationshipsAsync();
@@ -94,6 +127,9 @@ public class FamilyRelationsIdentifierTests {
             "G4-3-F", "Daughter", 1);
     }
 
+    /// <summary>
+    /// Tests identification of grandsons and granddaughters.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesGrandsonsAndGranddaughters() {
         var results = await GetRelationshipsAsync();
@@ -105,6 +141,10 @@ public class FamilyRelationsIdentifierTests {
             "G5-3-F", "Granddaughter", 2);
     }
 
+    /// <summary>
+    /// Tests identification of paternal aunts and uncles,
+    /// including an uncle related through marriage.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesPaternalAuntsAndUncles() {
         var results = await GetRelationshipsAsync();
@@ -116,6 +156,10 @@ public class FamilyRelationsIdentifierTests {
             "G2-4-M-Spouse", "Paternal Uncle-in-law", 1121);
     }
 
+    /// <summary>
+    /// Tests identification of cousins on the paternal side
+    /// of the family.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesPaternalCousins() {
         var results = await GetRelationshipsAsync();
@@ -127,6 +171,10 @@ public class FamilyRelationsIdentifierTests {
             "G3-7-F", "Paternal Cousin", 122);
     }
 
+    /// <summary>
+    /// Tests identification of cousins on the maternal side
+    /// using a different starting person.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesMaternalCousins() {
         var results = await GetRelationshipsAsync(
@@ -142,6 +190,11 @@ public class FamilyRelationsIdentifierTests {
             "Maternal Cousin", 222);
     }
 
+
+    /// <summary>
+    /// Tests identification of nieces and nephews through the
+    /// starting person's siblings.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesNiecesAndNephews() {
         var results = await GetRelationshipsAsync();
@@ -153,6 +206,10 @@ public class FamilyRelationsIdentifierTests {
             "G4-7-F", "Niece", 112);
     }
 
+    /// <summary>
+    /// Tests identification of grandnieces and grandnephews
+    /// through the starting person's siblings and their descendants.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesGrandniecesAndGrandnephews() {
         var results = await GetRelationshipsAsync();
@@ -170,6 +227,10 @@ public class FamilyRelationsIdentifierTests {
             "G5-15-F", "Grandniece", 113);
     }
 
+    /// <summary>
+    /// Tests identification of a husband when the starting person
+    /// is the wife.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesHusband() {
         var results = await GetRelationshipsAsync(
@@ -181,6 +242,10 @@ public class FamilyRelationsIdentifierTests {
             "Husband", 1000);
     }
 
+    /// <summary>
+    /// Tests identification of a wife when the starting person
+    /// is the husband.
+    /// </summary>
     [Fact]
     public async Task Tree_IdentifiesWife() {
         var results = await GetRelationshipsAsync(
@@ -192,6 +257,10 @@ public class FamilyRelationsIdentifierTests {
             "Wife", 1000);
     }
 
+    /// <summary>
+    /// Loads the default starting person's family graph and
+    /// returns the relationships identified by the algorithm.
+    /// </summary>
     private static async Task<IReadOnlyList<FamilyRelationshipResult>> GetRelationshipsAsync() {
         await using var context = await CreateDbContextAsync();
 
@@ -214,6 +283,10 @@ public class FamilyRelationsIdentifierTests {
         return identifier.Tree(startingMember);
     }
 
+    /// <summary>
+    /// Loads a specified person's family graph and returns
+    /// the relationships identified from that person.
+    /// </summary>
     private static async Task<IReadOnlyList<FamilyRelationshipResult>> GetRelationshipsAsync(
             string firstName,
             string lastName) {
@@ -237,6 +310,10 @@ public class FamilyRelationsIdentifierTests {
         return identifier.Tree(startingMember);
     }
 
+    /// <summary>
+    /// Verifies a person's relationship description and lineage
+    /// using their first name and the default synthetic last name.
+    /// </summary>
     private static void AssertRelationship(IReadOnlyList<FamilyRelationshipResult> relationships,
         string firstName,
         string expectedRelationship,
@@ -252,6 +329,10 @@ public class FamilyRelationsIdentifierTests {
         Assert.Equal(expectedLineage, result.Lineage);
     }
 
+    /// <summary>
+    /// Verifies a person's relationship description and lineage
+    /// using their first and last names.
+    /// </summary>
     private static void AssertRelationship(
         IReadOnlyList<FamilyRelationshipResult> relationships,
         string firstName,
@@ -268,6 +349,10 @@ public class FamilyRelationsIdentifierTests {
         Assert.Equal(expectedLineage, result.Lineage);
     }
 
+    /// <summary>
+    /// Creates and configures an EF Core database context using
+    /// the PostgreSQL connection string and database enum mappings.
+    /// </summary>
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
 
         var directory = FindApplicationDirectory();
@@ -299,6 +384,10 @@ public class FamilyRelationsIdentifierTests {
         return new FamilyTreeDbContext(options);
     }
 
+    /// <summary>
+    /// Locates the application directory by searching upward
+    /// from the test output directory and current working directory.
+    /// </summary>
     private static string FindApplicationDirectory() {
 
         var directories = new[]
