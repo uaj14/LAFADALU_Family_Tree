@@ -4,6 +4,7 @@ using LAFADALU.Services;
 using LAFADALU.Services.FamilyGraph;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Xunit.Abstractions;
 
 namespace LAFADALU.Tests.Integration;
 
@@ -20,6 +21,11 @@ public class FamilyGraphDataGeneratorTests {
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
     private const long FamilyTreeId = 2;
+    private readonly ITestOutputHelper _output;
+    public FamilyGraphDataGeneratorTests(
+        ITestOutputHelper output) {
+        _output = output;
+    }
 
     /// <summary>
     /// Creates and configures an Entity Framework Core database context.
@@ -315,5 +321,131 @@ public class FamilyGraphDataGeneratorTests {
 
         throw new DirectoryNotFoundException(
             "Could not locate LafadaluFamilyTree.csproj.");
+    }
+
+    [Fact]
+    public async Task Generate_StartingPerson_PreservesParentChildDirection() {
+        await using var context = await CreateDbContextAsync();
+
+        var startingPerson = await GetStartingPersonAsync(context);
+
+        var loader = new FamilyRelationsDataLoader(context);
+
+        var loadedGraph = await loader.LoadFamilyGraphAsync(
+            FamilyTreeId,
+            startingPerson.Id);
+
+        Assert.NotNull(loadedGraph);
+
+        var generator = new FamilyGraphDataGenerator();
+
+        var graph = generator.Generate(loadedGraph);
+
+        // G2-1-M (98) is the father of G3-1-M (102).
+        Assert.Contains(graph.Links, link =>
+            link.Source == 98 &&
+            link.Target == 102 &&
+            link.Relationship == "Biological");
+
+        // G3-1-M (102) is the father of G4-1-M (110).
+        Assert.Contains(graph.Links, link =>
+            link.Source == 102 &&
+            link.Target == 110 &&
+            link.Relationship == "Biological");
+    }
+    [Fact]
+    public async Task Generate_StartingPerson_DoesNotDuplicateMarriageLinks() {
+        await using var context = await CreateDbContextAsync();
+
+        var startingPerson = await GetStartingPersonAsync(context);
+
+        var loader = new FamilyRelationsDataLoader(context);
+
+        var loadedGraph = await loader.LoadFamilyGraphAsync(
+            FamilyTreeId,
+            startingPerson.Id);
+
+        Assert.NotNull(loadedGraph);
+
+        var generator = new FamilyGraphDataGenerator();
+
+        var graph = generator.Generate(loadedGraph);
+
+        var marriageLinks = graph.Links
+            .Where(link => link.Relationship == "spouse")
+            .Select(link => (
+                Source: Math.Min(link.Source, link.Target),
+                Target: Math.Max(link.Source, link.Target)));
+
+        Assert.Equal(
+            marriageLinks.Count(),
+            marriageLinks.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Generate_StartingPerson_SerializesGraphToJson() {
+        await using var context = await CreateDbContextAsync();
+
+        var startingPerson = await GetStartingPersonAsync(context);
+
+        var loader = new FamilyRelationsDataLoader(context);
+
+        var loadedGraph = await loader.LoadFamilyGraphAsync(
+            FamilyTreeId,
+            startingPerson.Id);
+
+        Assert.NotNull(loadedGraph);
+
+        var generator = new FamilyGraphDataGenerator();
+
+        var graph = generator.Generate(loadedGraph);
+
+        // Serialize the generated graph into JSON.
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            graph,
+            new System.Text.Json.JsonSerializerOptions {
+                PropertyNamingPolicy =
+                    System.Text.Json.JsonNamingPolicy.CamelCase,
+                WriteIndented = true
+            });
+
+        // Verify that JSON was generated.
+        Assert.False(string.IsNullOrWhiteSpace(json));
+
+        // Deserialize the JSON to verify its structure.
+        var deserializedGraph =
+            System.Text.Json.JsonSerializer.Deserialize<FamilyGraphData>(
+                json,
+                new System.Text.Json.JsonSerializerOptions {
+                    PropertyNameCaseInsensitive = true
+                });
+
+        Assert.NotNull(deserializedGraph);
+
+        // Verify that nodes and links survived serialization.
+        Assert.Equal(graph.Nodes.Count, deserializedGraph.Nodes.Count);
+        Assert.Equal(graph.Links.Count, deserializedGraph.Links.Count);
+
+
+        Console.WriteLine(
+            $"JSON TEST EXECUTION: {Guid.NewGuid()}"
+        );
+        _output.WriteLine("========== NODES ==========");
+        _output.WriteLine(
+            System.Text.Json.JsonSerializer.Serialize(
+                deserializedGraph.Nodes,
+                new System.Text.Json.JsonSerializerOptions {
+                    WriteIndented = true
+                }
+            )
+        );
+
+        // Console.WriteLine("========== LINKS ==========");
+        // Console.WriteLine(
+        //     System.Text.Json.JsonSerializer.Serialize(
+        //         deserializedGraph.Links,
+        //         new System.Text.Json.JsonSerializerOptions { WriteIndented = true }
+        //     )
+        // );
     }
 }
