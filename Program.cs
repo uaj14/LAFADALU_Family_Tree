@@ -1,6 +1,8 @@
+
 using LafadaluFamilyTree.Models;
 using LafadaluFamilyTree.Data;
 using LAFADALU.Services;
+using LAFADALU.Services.FamilyGraph;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,14 +14,14 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddDbContext<FamilyTreeDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        npgsqlOptions =>
-        {
+        npgsqlOptions => {
             npgsqlOptions.MapEnum<GenderEnum>("gender");
             npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
         }));
 
 // Family relationship services
 builder.Services.AddScoped<FamilyRelationsDataLoader>();
+builder.Services.AddScoped<FamilyGraphDataGenerator>();
 
 var app = builder.Build();
 
@@ -36,6 +38,10 @@ app.UseAuthorization();
 
 app.MapStaticAssets();
 
+// Enable attribute-routed API controllers.
+app.MapControllers();
+
+// Existing MVC routes.
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
