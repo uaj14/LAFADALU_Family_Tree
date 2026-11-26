@@ -77,72 +77,9 @@ namespace LAFADALU.Services {
             RelationGrandparent + RelationParent; // 30
         private const int RelationGreatAuntUncle =
             RelationGreatGrandparent + RelationChild; // 31
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        // // Parents and their descendants
-        // private const int RelationFather =
-        //     RelationPaternal + RelationParent; // 110
-        // private const int RelationMother =
-        //     RelationMaternal + RelationParent; // 210
-        // private const int RelationSibling =
-        //     RelationFather + RelationChild; // 111
-        // private const int RelationGrandchild =
-        //     RelationChild + RelationChild; // 2
-        // private const int RelationNephewNiece =
-        //     RelationSibling + RelationChild; // 112
-        // private const int RelationGrandnephewGrandniece =
-        //     RelationNephewNiece + RelationChild; // 113
-        // private const int RelationGreatGrandnephewGrandniece =
-        //     RelationGrandnephewGrandniece + RelationChild; // 114
-        // private const int RelationGreatGrandchild =
-        //     RelationGrandchild + RelationChild; // 3
-
-        // // Grandparents and their descendants
-        // private const int RelationPaternalGrandparent =
-        //     RelationFather + RelationParent; // 120
-        // private const int RelationMaternalGrandparent =
-        //     RelationMother + RelationParent; // 220
-        // private const int RelationPaternalAuntUncle =
-        //     RelationPaternalGrandparent + RelationChild; // 121
-        // private const int RelationPaternalCousin =
-        //     RelationPaternalAuntUncle + RelationChild; // 122
-
-        // private const int RelationMaternalAuntUncle =
-        //     RelationMaternalGrandparent + RelationChild; // 221
-        // private const int RelationMaternalCousin =
-        //     RelationMaternalAuntUncle + RelationChild; // 222
-
-        // // Great grandparents and their descendants
-        // private const int RelationPaternalGreatGrandparent =
-        //     RelationPaternalGrandparent + RelationParent; // 130
-        // private const int RelationMaternalGreatGrandparent =
-        //     RelationMaternalGrandparent + RelationParent; // 230
-
-        // private const int RelationPaternalGreatAuntUncle =
-        //     RelationPaternalGreatGrandparent + RelationChild; // 131
-        // private const int RelationMaternalGreatAuntUncle =
-        //     RelationMaternalGreatGrandparent + RelationChild; // 231
-
-        // private const int RelationPaternalFirstCousinOnceRemoved =
-        //     RelationPaternalGreatGrandparent + RelationChild; // 132
-        // private const int RelationMaternalFirstCousinOnceRemoved =
-        //     RelationMaternalGreatGrandparent + RelationChild; // 232
-
+        private const int RelationSecondCousin =
+            RelationGreatAuntUncle + RelationChild + RelationChild; // 33
         
-
         /// Traverses the family graph starting at the supplied person.
         /// The result contains the people reached and their encoded lineages.
         // public IReadOnlyList<FamilyRelationshipResult> Tree(FamilyPerson user) {
@@ -172,71 +109,6 @@ namespace LAFADALU.Services {
             // return _results.AsReadOnly();
         }
 
-        // private void _Tree_Recurse(FamilyPerson? user, int lineage = 0) {
-        // if (user is null || lineage >= 2000)
-        //         return;
-
-        //     // Add user to list of relationships.
-        //     // Console.WriteLine($"{user.Name} is the {PrintRelationship(user.Gender, lineage)}: {lineage}");
-        //     _results.Add(
-        //         new FamilyRelationshipResult(
-        //             user,
-        //             lineage,
-        //             PrintRelationship(user.Gender, lineage)
-        //         )
-        //     );
-
-        //     user.Visited = true;
-        //     TEMP_TRAVERSED_LIST.Add(user);
-
-        //     if (user.Father is not null && user.Mother is not null) {
-        //         if (!user.Father.Visited && !user.Mother.Visited) {
-        //             user.Father.Visited = true;
-        //             user.Mother.Visited = true;
-
-        //             if (lineage == 0 || lineage == RelationInLaw) {
-        //                 _Tree_Recurse(
-        //                     user.Father,
-        //                     lineage + RelationFather);
-
-        //                 _Tree_Recurse(
-        //                     user.Mother,
-        //                     lineage + RelationMother);
-        //             }
-        //             else {
-        //                 _Tree_Recurse(
-        //                     user.Father,
-        //                     lineage + RelationParent);
-
-        //                 _Tree_Recurse(
-        //                     user.Mother,
-        //                     lineage + RelationParent);
-        //             }
-        //         }
-        //     }
-
-        //     if (user.Children is not null) {
-        //         foreach (var child in user.Children) {
-        //             if (!child.Visited) {
-        //                 child.Visited = true;
-
-        //                 _Tree_Recurse(
-        //                     child,
-        //                     lineage + RelationChild);
-        //             }
-        //         }
-        //     }
-
-        //     if (user.Spouse is not null) {
-        //         if (!user.Spouse.Visited) {
-        //             user.Spouse.Visited = true;
-
-        //             _Tree_Recurse(
-        //                 user.Spouse,
-        //                 lineage + RelationInLaw);
-        //         }
-        //     }
-        // }
         private void _Tree_Recurse(FamilyMember? user, int lineage = 0) {
             if (user is null || lineage >= 2000)
                 return;
@@ -393,98 +265,66 @@ namespace LAFADALU.Services {
                     ? prefix + "Great-Uncle" + suffix
                     : prefix + "Great-Aunt" + suffix,
 
+                RelationSecondCousin => prefix + "Second Cousin" + suffix,
+
                 // Cousin removed relations
                 // By the time these checks are done, aunt/uncle and cousin type relations
                 // should have already been checked.
-                // _ when (lineage % RelationInLaw) == 2 * RelationParent + 3 * RelationChild => "test",
+                _ when IsCousinRemoved(lineage) => GetCousinRemovedName(lineage, prefix, suffix),
 
+                _ => prefix + "Undefined" + suffix
+            };
+        }
 
-                _ => "Undefined" + suffix
+        // Cousin-removal relationship helper methods
+        private static bool IsCousinRemoved(int lineage)
+        {
+            int ancestorCount = (lineage / 10) % 10;
+            int descendantCount = lineage % 10;
+
+            return Math.Min(ancestorCount, descendantCount) >= 2
+                && ancestorCount != descendantCount;
+        }
+
+        private static string GetCousinRemovedName(
+            int lineage, string prefix, string suffix)
+        {
+            int ancestorCount = (lineage / 10) % 10;
+            int descendantCount = lineage % 10;
+
+            int degree = Math.Min(ancestorCount, descendantCount) - 1;
+            int removed = Math.Abs(ancestorCount - descendantCount);
+
+            string cousin = degree switch
+            {
+                1 => "First Cousin",
+                2 => "Second Cousin",
+                3 => "Third Cousin",
+                _ => $"{degree}{GetOrdinalSuffix(degree)} Cousin"
             };
 
-            // OLD implementation:
-            // Handle all other family relations types
-            // return (lineage % RelationInLaw) switch {
-            //     RelationSelf => "Starting point",
+            string removal = removed switch
+            {
+                1 => " Once Removed",
+                2 => " Twice Removed",
+                _ => $" {removed} Times Removed"
+            };
 
-            //     // Parents and descendants
-            //     RelationFather => "Father" + suffix,
-            //     RelationMother => "Mother" + suffix,
+            return prefix + cousin + removal + suffix;
+        }
 
-            //     RelationSibling => genderCode == Male
-            //         ? "Brother" + suffix
-            //         : "Sister" + suffix,
+        private static string GetOrdinalSuffix(int number)
+        {
+            if (number % 100 is >= 11 and <= 13)
+                return "th";
 
-            //     RelationChild => genderCode == Male
-            //         ? "Son" + suffix
-            //         : "Daughter" + suffix,
-
-            //     RelationNephewNiece => genderCode == Male
-            //         ? "Nephew" + suffix
-            //         : "Niece" + suffix,
-
-            //     RelationGrandchild => genderCode == Male
-            //         ? "Grandson" + suffix
-            //         : "Granddaughter" + suffix,
-
-            //     RelationGrandnephewGrandniece => genderCode == Male
-            //         ? "Grandnephew" + suffix
-            //         : "Grandniece" + suffix,
-
-            //     RelationGreatGrandnephewGrandniece => genderCode == Male
-            //         ? "Great Grandnephew" + suffix
-            //         : "Great Grandniece" + suffix,
-
-            //     // Grandparents and descendants
-            //     // Paternal
-            //     RelationPaternalGrandparent => genderCode == Male
-            //         ? "Paternal Grandfather" + suffix
-            //         : "Paternal Grandmother" + suffix,
-
-            //     RelationPaternalAuntUncle => genderCode == Male // Aunt/Uncle
-            //         ? "Paternal Uncle" + suffix
-            //         : "Paternal Aunt" + suffix,
-
-            //     RelationPaternalCousin => "Paternal Cousin" + suffix,
-
-            //     // Maternal
-            //     RelationMaternalAuntUncle => genderCode == Male
-            //         ? "Maternal Uncle" + suffix
-            //         : "Maternal Aunt" + suffix,
-
-            //     RelationMaternalGrandparent => genderCode == Male
-            //         ? "Maternal Grandfather" + suffix
-            //         : "Maternal Grandmother" + suffix,
-
-            //     RelationMaternalCousin => "Maternal Cousin" + suffix,
-
-            //     // Great-grandparents and descendants
-            //     // Paternal
-            //     RelationPaternalGreatGrandparent => genderCode == Male
-            //         ? "Paternal Great Grandfather" + suffix
-            //         : "Paternal Great Grandmother" + suffix,
-
-            //     RelationPaternalGreatAuntUncle => genderCode == Male // Great Aunt/Uncle
-            //         ? "Paternal Great Uncle" + suffix
-            //         : "Paternal Great Aunt" + suffix,
-
-            //     // Maternal
-            //     RelationMaternalGreatGrandparent => genderCode == Male
-            //         ? "Maternal Great Grandfather" + suffix
-            //         : "Maternal Great Grandmother" + suffix,
-
-            //     RelationMaternalGreatAuntUncle => genderCode == Male
-            //         ? "Maternal Great Uncle" + suffix
-            //         : "Maternal Great Aunt" + suffix,
-
-            //     // Cousin removed relations
-            //     // By the time these checks are done, aunt/uncle and cousin type relations
-            //     // should have already been checked.
-            //     _ when (lineage % RelationInLaw) == 2 * RelationParent + 3 * RelationChild => "test",
-
-
-            //     _ => "Undefined" + suffix
-            // };
+            return (number % 10) switch
+            {
+                1 => "st",
+                2 => "nd",
+                3 => "rd",
+                _ => "th"
+            };
         }
     }
 }

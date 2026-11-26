@@ -417,4 +417,226 @@ public class FamilyRelationsIdentifierTests {
         throw new DirectoryNotFoundException(
             "Could not locate LafadaluFamilyTree.csproj.");
     }
+    
+    /// <summary>
+    /// Tests identification of first, second and third cousins
+    /// once or more times removed.
+    /// </summary>
+    [Theory]
+    [InlineData(123, GenderEnum.Male,
+        "Paternal First Cousin Once Removed")]
+    [InlineData(124, GenderEnum.Female,
+        "Paternal First Cousin Twice Removed")]
+    [InlineData(232, GenderEnum.Male,
+        "Maternal First Cousin Once Removed")]
+    [InlineData(234, GenderEnum.Female,
+        "Maternal Second Cousin Once Removed")]
+    [InlineData(243, GenderEnum.Male,
+        "Maternal Second Cousin Once Removed")]
+    public void PrintRelationship_IdentifiesCousinRemovedRelationships(
+        int lineage,
+        GenderEnum gender,
+        string expectedRelationship)
+    {
+        var result = FamilyRelationsIdentifier.PrintRelationship(
+            gender,
+            lineage);
+
+        Assert.Equal(expectedRelationship, result);
+    }
+
+    /// <summary>
+    /// Tests identification of cousin relationships involving
+    /// a marriage relationship.
+    /// </summary>
+    [Theory]
+    [InlineData(1123, GenderEnum.Male,
+        "Paternal First Cousin Once Removed-in-law")]
+    [InlineData(1124, GenderEnum.Female,
+        "Paternal First Cousin Twice Removed-in-law")]
+    [InlineData(1232, GenderEnum.Male,
+        "Maternal First Cousin Once Removed-in-law")]
+    public void PrintRelationship_IdentifiesCousinRemovedInLaws(
+        int lineage,
+        GenderEnum gender,
+        string expectedRelationship)
+    {
+        var result = FamilyRelationsIdentifier.PrintRelationship(
+            gender,
+            lineage);
+
+        Assert.Equal(expectedRelationship, result);
+    }
+
+    /// <summary>
+    /// Ensures existing first-cousin relationships continue
+    /// to work after introducing cousin-removal identification.
+    /// </summary>
+    [Theory]
+    [InlineData(122, GenderEnum.Male, "Paternal Cousin")]
+    [InlineData(222, GenderEnum.Female, "Maternal Cousin")]
+    public void PrintRelationship_ExistingCousinsRemainUnchanged(
+        int lineage,
+        GenderEnum gender,
+        string expectedRelationship)
+    {
+        var result = FamilyRelationsIdentifier.PrintRelationship(
+            gender,
+            lineage);
+
+        Assert.Equal(expectedRelationship, result);
+    }
+ 
+    /// <summary>
+    /// Tests identification of first cousins once removed
+    /// using the PostgreSQL synthetic family dataset.
+    /// </summary>
+    /// <summary>
+    /// Tests identification of second cousins once removed.
+    /// </summary>
+
+    [Fact]
+    public async Task Tree_IdentifiesPaternalFirstCousinsOnceRemoved()
+    {
+        var results = await GetRelationshipsAsync(
+            "G5-1-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G4-5-M",
+            "Paternal First Cousin Once Removed",
+            132);
+    }
+    [Fact]
+    public async Task Tree_IdentifiesPaternalFirstCousinsOnceRemovedFromOppositePerspective()
+    {
+        var results = await GetRelationshipsAsync(
+            "G4-1-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G5-11-F",
+            "Paternal First Cousin Once Removed",
+            123);
+    }
+
+    [Fact]
+    public async Task Tree_IdentifiesMaternalFirstCousinsOnceRemoved()
+    {
+        var results = await GetRelationshipsAsync(
+            "G5-7-F",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G4-5-M",
+            "Maternal First Cousin Once Removed",
+            232);
+    }
+    [Fact]
+    public async Task Tree_IdentifiesMaternalFirstCousinsOnceRemovedFromOppositePerspective()
+    {
+        var results = await GetRelationshipsAsync(
+            "G4-5-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G5-7-F",
+            "Maternal First Cousin Once Removed",
+            223);
+    }
+
+    /// <summary>
+    /// Tests identification of second cousins using the
+    /// PostgreSQL synthetic family dataset.
+    /// </summary>
+    [Fact]
+    public async Task Tree_IdentifiesPaternalSecondCousins()
+    {
+        var results = await GetRelationshipsAsync(
+            "G4-1-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G4-11-F",
+            "Paternal Second Cousin",
+            133);
+    }
+
+    [Fact]
+    public async Task Tree_IdentifiesMaternalSecondCousins()
+    {
+        var results = await GetRelationshipsAsync(
+            "G4-7-F",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G4-9-M",
+            "Maternal Second Cousin",
+            233);
+    }
+
+    /// <summary>
+    /// Tests identification of second cousins once removed.
+    /// </summary>
+
+    [Fact]
+    public async Task Tree_IdentifiesPaternalSecondCousinsOnceRemoved()
+    {
+        var results = await GetRelationshipsAsync(
+            "G5-1-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G4-9-M",
+            "Paternal Second Cousin Once Removed",
+            143);
+    }
+    [Fact]
+    public async Task Tree_IdentifiesPaternalSecondCousinsOnceRemovedFromOppositePerspective()
+    {
+        var results = await GetRelationshipsAsync(
+            "G4-9-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G5-1-M",
+            "Paternal Second Cousin Once Removed",
+            134);
+    }
+
+    [Fact]
+    public async Task Tree_IdentifiesMaternalSecondCousinsOnceRemoved()
+    {
+        var results = await GetRelationshipsAsync(
+            "G5-5-M",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G4-15-F",
+            "Maternal Second Cousin Once Removed",
+            243);
+    }
+    [Fact]
+    public async Task Tree_IdentifiesMaternalSecondCousinsOnceRemovedFromOppositePerspective()
+    {
+        var results = await GetRelationshipsAsync(
+            "G4-15-F",
+            "Synthetic Test");
+
+        AssertRelationship(
+            results,
+            "G5-5-M",
+            "Maternal Second Cousin Once Removed",
+            234);
+    }
+
 }
