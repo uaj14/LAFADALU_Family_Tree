@@ -33,6 +33,15 @@ This runs lint with warnings treated as failures, the Node regression suite, and
 
 The demo role selector can lower actual access; it cannot elevate a viewer or contributor to owner.
 
+## Use the feature-tree database (read-only)
+
+The feature-tree ASP.NET backend exposes table endpoints, not the CONTRACT.md routes. To show its names and families, run that backend (https://localhost:7180), then in .env.local set:
+
+    VITE_BACKEND=dotnet
+    BACKEND_URL=https://localhost:7180
+
+src/api/dotnet.js reads /api/FamilyTrees, /api/FamilyMembers, /api/ParentChild and /api/Marriages and reshapes them for the pages. Relationship labels are computed in the browser. There is no login (a fixed local user is shown) and every edit returns a "read-only" error until the backend implements CONTRACT.md.
+
 ## Connect the real backend
 
 Copy .env.example to .env.local and set:

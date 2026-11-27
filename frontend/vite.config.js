@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         '/api': {
-          target: env.BACKEND_URL || 'https://localhost:7001',
+          target: env.BACKEND_URL || 'https://localhost:7180',
           changeOrigin: true,
           secure: false,
         },
