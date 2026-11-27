@@ -1,0 +1,835 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict 8RZEp1VKXyo8o8ICTqHrk1VDLcOF0wcYEuxgqM5QtxeySm7Ua8vCKmrGtSGWgRj
+
+-- Dumped from database version 18.6
+-- Dumped by pg_dump version 18.6
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- Name: gender; Type: TYPE; Schema: public; Owner: postgres
+--
+
+CREATE TYPE public.gender AS ENUM (
+    'male',
+    'female'
+);
+
+
+ALTER TYPE public.gender OWNER TO postgres;
+
+--
+-- Name: invitation_status; Type: TYPE; Schema: public; Owner: postgres
+--
+
+CREATE TYPE public.invitation_status AS ENUM (
+    'pending',
+    'accepted',
+    'revoked',
+    'expired'
+);
+
+
+ALTER TYPE public.invitation_status OWNER TO postgres;
+
+--
+-- Name: member_visibility; Type: TYPE; Schema: public; Owner: postgres
+--
+
+CREATE TYPE public.member_visibility AS ENUM (
+    'all_members',
+    'admins_editors',
+    'member_only'
+);
+
+
+ALTER TYPE public.member_visibility OWNER TO postgres;
+
+--
+-- Name: parent_child_type; Type: TYPE; Schema: public; Owner: postgres
+--
+
+CREATE TYPE public.parent_child_type AS ENUM (
+    'biological',
+    'adoptive'
+);
+
+
+ALTER TYPE public.parent_child_type OWNER TO postgres;
+
+--
+-- Name: tree_role; Type: TYPE; Schema: public; Owner: postgres
+--
+
+CREATE TYPE public.tree_role AS ENUM (
+    'viewer',
+    'editor',
+    'admin'
+);
+
+
+ALTER TYPE public.tree_role OWNER TO postgres;
+
+--
+-- Name: manage_family_member_archive(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.manage_family_member_archive() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.is_archived THEN
+            NEW.archived_at :=
+                COALESCE(NEW.archived_at, CURRENT_TIMESTAMP);
+        ELSE
+            NEW.archived_at := NULL;
+        END IF;
+
+    ELSIF NEW.is_archived IS DISTINCT FROM OLD.is_archived THEN
+        IF NEW.is_archived THEN
+            NEW.archived_at := CURRENT_TIMESTAMP;
+        ELSE
+            NEW.archived_at := NULL;
+        END IF;
+
+    ELSE
+        -- Preserve the original timestamp on unrelated updates.
+        NEW.archived_at := OLD.archived_at;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.manage_family_member_archive() OWNER TO postgres;
+
+--
+-- Name: validate_parent_child_tree(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.validate_parent_child_tree() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    parent_tree_id BIGINT;
+    child_tree_id BIGINT;
+BEGIN
+    SELECT family_tree_id
+      INTO parent_tree_id
+      FROM family_member
+     WHERE id = NEW.parent_id;
+
+    SELECT family_tree_id
+      INTO child_tree_id
+      FROM family_member
+     WHERE id = NEW.child_id;
+
+    IF parent_tree_id IS DISTINCT FROM child_tree_id THEN
+        RAISE EXCEPTION
+            'Parent and child must belong to the same family tree';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.validate_parent_child_tree() OWNER TO postgres;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: family_member; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.family_member (
+    id bigint NOT NULL,
+    family_tree_id bigint NOT NULL,
+    user_id bigint,
+    first_name text NOT NULL,
+    last_name text NOT NULL,
+    gender public.gender NOT NULL,
+    birth_date date,
+    death_date date,
+    photo_url text,
+    biography text,
+    birth_visibility public.member_visibility DEFAULT 'all_members'::public.member_visibility NOT NULL,
+    death_visibility public.member_visibility DEFAULT 'all_members'::public.member_visibility NOT NULL,
+    photo_visibility public.member_visibility DEFAULT 'all_members'::public.member_visibility NOT NULL,
+    biography_visibility public.member_visibility DEFAULT 'all_members'::public.member_visibility NOT NULL,
+    is_archived boolean DEFAULT false NOT NULL,
+    archived_at timestamp with time zone,
+    CONSTRAINT family_member_archive_check CHECK ((((is_archived = false) AND (archived_at IS NULL)) OR ((is_archived = true) AND (archived_at IS NOT NULL)))),
+    CONSTRAINT family_member_dates_check CHECK (((birth_date IS NULL) OR (death_date IS NULL) OR (death_date >= birth_date)))
+);
+
+
+ALTER TABLE public.family_member OWNER TO postgres;
+
+--
+-- Name: family_member_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.family_member ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.family_member_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: family_tree; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.family_tree (
+    id bigint NOT NULL,
+    name text NOT NULL,
+    description text,
+    created_by bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+ALTER TABLE public.family_tree OWNER TO postgres;
+
+--
+-- Name: family_tree_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.family_tree ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.family_tree_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: invitations; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.invitations (
+    id bigint NOT NULL,
+    tree_id bigint NOT NULL,
+    email text,
+    role public.tree_role NOT NULL,
+    token_hash text NOT NULL,
+    created_by bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    expires_at timestamp with time zone DEFAULT (CURRENT_TIMESTAMP + '14 days'::interval) NOT NULL,
+    max_uses integer,
+    use_count integer DEFAULT 0 NOT NULL,
+    status public.invitation_status DEFAULT 'pending'::public.invitation_status NOT NULL,
+    CONSTRAINT invitations_expiration_check CHECK ((expires_at > created_at)),
+    CONSTRAINT invitations_max_uses_check CHECK (((max_uses IS NULL) OR (max_uses > 0))),
+    CONSTRAINT invitations_type_check CHECK ((((email IS NOT NULL) AND (max_uses IS NULL)) OR ((email IS NULL) AND (max_uses = 10) AND (role = ANY (ARRAY['viewer'::public.tree_role, 'editor'::public.tree_role]))))),
+    CONSTRAINT invitations_use_count_check CHECK ((use_count >= 0))
+);
+
+
+ALTER TABLE public.invitations OWNER TO postgres;
+
+--
+-- Name: invitations_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.invitations ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.invitations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: marriages; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.marriages (
+    spouse1_id bigint NOT NULL,
+    spouse2_id bigint NOT NULL,
+    date_married date,
+    date_divorced date,
+    family_tree_id bigint NOT NULL,
+    CONSTRAINT marriages_date_check CHECK (((date_married IS NULL) OR (date_divorced IS NULL) OR (date_divorced >= date_married))),
+    CONSTRAINT marriages_distinct_spouses CHECK ((spouse1_id <> spouse2_id))
+);
+
+
+ALTER TABLE public.marriages OWNER TO postgres;
+
+--
+-- Name: parent_child; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.parent_child (
+    parent_id bigint NOT NULL,
+    child_id bigint NOT NULL,
+    type public.parent_child_type NOT NULL,
+    family_tree_id bigint NOT NULL,
+    CONSTRAINT parent_child_not_self CHECK ((parent_id <> child_id))
+);
+
+
+ALTER TABLE public.parent_child OWNER TO postgres;
+
+--
+-- Name: user_family_tree; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.user_family_tree (
+    user_id bigint NOT NULL,
+    tree_id bigint NOT NULL,
+    role public.tree_role NOT NULL
+);
+
+
+ALTER TABLE public.user_family_tree OWNER TO postgres;
+
+--
+-- Name: users; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.users (
+    id bigint NOT NULL,
+    first_name text NOT NULL,
+    last_name text NOT NULL,
+    email text NOT NULL,
+    password_hash text NOT NULL,
+    email_verified_at timestamp with time zone
+);
+
+
+ALTER TABLE public.users OWNER TO postgres;
+
+--
+-- Name: users_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.users ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.users_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Data for Name: family_member; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.family_member (id, family_tree_id, user_id, first_name, last_name, gender, birth_date, death_date, photo_url, biography, birth_visibility, death_visibility, photo_visibility, biography_visibility, is_archived, archived_at) FROM stdin;
+96	2	\N	G1-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+97	2	\N	G1-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+98	2	\N	G2-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+99	2	\N	G2-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+100	2	\N	G2-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+101	2	\N	G2-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+102	2	\N	G3-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+103	2	\N	G3-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+104	2	\N	G3-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+105	2	\N	G3-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+106	2	\N	G3-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+107	2	\N	G3-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+108	2	\N	G3-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+109	2	\N	G3-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+110	2	\N	G4-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+111	2	\N	G4-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+112	2	\N	G4-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+113	2	\N	G4-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+114	2	\N	G4-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+115	2	\N	G4-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+116	2	\N	G4-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+117	2	\N	G4-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+118	2	\N	G4-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+119	2	\N	G4-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+120	2	\N	G4-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+121	2	\N	G4-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+122	2	\N	G4-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+123	2	\N	G4-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+124	2	\N	G4-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+125	2	\N	G4-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+126	2	\N	G5-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+127	2	\N	G5-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+128	2	\N	G5-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+129	2	\N	G5-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+130	2	\N	G5-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+131	2	\N	G5-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+132	2	\N	G5-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+133	2	\N	G5-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+134	2	\N	G5-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+135	2	\N	G5-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+136	2	\N	G5-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+137	2	\N	G5-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+138	2	\N	G5-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+139	2	\N	G5-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+140	2	\N	G5-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+141	2	\N	G5-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+142	2	\N	G5-17-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+143	2	\N	G5-18-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+144	2	\N	G5-19-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+145	2	\N	G5-20-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+146	2	\N	G5-21-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+147	2	\N	G5-22-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+148	2	\N	G5-23-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+149	2	\N	G5-24-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+150	2	\N	G5-25-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+151	2	\N	G5-26-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+152	2	\N	G5-27-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+153	2	\N	G5-28-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+154	2	\N	G5-29-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+155	2	\N	G5-30-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+156	2	\N	G5-31-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+157	2	\N	G5-32-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+\.
+
+
+--
+-- Data for Name: family_tree; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.family_tree (id, name, description, created_by, created_at) FROM stdin;
+2	Synthetic Family Test	Five-generation synthetic family tree for integration testing.	5	2026-11-04 11:49:53.956993-05
+\.
+
+
+--
+-- Data for Name: invitations; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.invitations (id, tree_id, email, role, token_hash, created_by, created_at, expires_at, max_uses, use_count, status) FROM stdin;
+\.
+
+
+--
+-- Data for Name: marriages; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.marriages (spouse1_id, spouse2_id, date_married, date_divorced, family_tree_id) FROM stdin;
+96	97	\N	\N	2
+98	99	\N	\N	2
+100	101	\N	\N	2
+102	103	\N	\N	2
+104	105	\N	\N	2
+106	107	\N	\N	2
+108	109	\N	\N	2
+110	111	\N	\N	2
+112	113	\N	\N	2
+114	115	\N	\N	2
+116	117	\N	\N	2
+118	119	\N	\N	2
+120	121	\N	\N	2
+122	123	\N	\N	2
+124	125	\N	\N	2
+126	127	\N	\N	2
+128	129	\N	\N	2
+130	131	\N	\N	2
+132	133	\N	\N	2
+134	135	\N	\N	2
+136	137	\N	\N	2
+138	139	\N	\N	2
+140	141	\N	\N	2
+142	143	\N	\N	2
+144	145	\N	\N	2
+146	147	\N	\N	2
+148	149	\N	\N	2
+150	151	\N	\N	2
+152	153	\N	\N	2
+154	155	\N	\N	2
+156	157	\N	\N	2
+\.
+
+
+--
+-- Data for Name: parent_child; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.parent_child (parent_id, child_id, type, family_tree_id) FROM stdin;
+96	98	biological	2
+97	98	biological	2
+96	100	biological	2
+97	100	biological	2
+98	102	biological	2
+99	102	biological	2
+98	104	biological	2
+99	104	biological	2
+100	106	biological	2
+101	106	biological	2
+100	108	biological	2
+101	108	biological	2
+102	110	biological	2
+103	110	biological	2
+102	112	biological	2
+103	112	biological	2
+104	114	biological	2
+105	114	biological	2
+104	116	biological	2
+105	116	biological	2
+106	118	biological	2
+107	118	biological	2
+106	120	biological	2
+107	120	biological	2
+108	122	biological	2
+109	122	biological	2
+108	124	biological	2
+109	124	biological	2
+110	126	biological	2
+111	126	biological	2
+110	128	biological	2
+111	128	biological	2
+112	130	biological	2
+113	130	biological	2
+112	132	biological	2
+113	132	biological	2
+114	134	biological	2
+115	134	biological	2
+114	136	biological	2
+115	136	biological	2
+116	138	biological	2
+117	138	biological	2
+116	140	biological	2
+117	140	biological	2
+118	142	biological	2
+119	142	biological	2
+118	144	biological	2
+119	144	biological	2
+120	146	biological	2
+121	146	biological	2
+120	148	biological	2
+121	148	biological	2
+122	150	biological	2
+123	150	biological	2
+122	152	biological	2
+123	152	biological	2
+124	154	biological	2
+125	154	biological	2
+124	156	biological	2
+125	156	biological	2
+\.
+
+
+--
+-- Data for Name: user_family_tree; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.user_family_tree (user_id, tree_id, role) FROM stdin;
+5	2	admin
+\.
+
+
+--
+-- Data for Name: users; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.users (id, first_name, last_name, email, password_hash, email_verified_at) FROM stdin;
+1	Test	Owner	jfk.test@example.com	TEST_ONLY_NOT_A_REAL_PASSWORD_HASH	\N
+5	Test	User	familytree.test@example.com	pass	\N
+\.
+
+
+--
+-- Name: family_member_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.family_member_id_seq', 157, true);
+
+
+--
+-- Name: family_tree_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.family_tree_id_seq', 2, true);
+
+
+--
+-- Name: invitations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.invitations_id_seq', 1, false);
+
+
+--
+-- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.users_id_seq', 5, true);
+
+
+--
+-- Name: family_member family_member_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.family_member
+    ADD CONSTRAINT family_member_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: family_member family_member_tree_id_id_unique; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.family_member
+    ADD CONSTRAINT family_member_tree_id_id_unique UNIQUE (family_tree_id, id);
+
+
+--
+-- Name: family_tree family_tree_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.family_tree
+    ADD CONSTRAINT family_tree_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: invitations invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: invitations invitations_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_token_hash_key UNIQUE (token_hash);
+
+
+--
+-- Name: marriages marriages_pk; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.marriages
+    ADD CONSTRAINT marriages_pk PRIMARY KEY (spouse1_id, spouse2_id);
+
+
+--
+-- Name: parent_child parent_child_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.parent_child
+    ADD CONSTRAINT parent_child_pkey PRIMARY KEY (parent_id, child_id);
+
+
+--
+-- Name: parent_child uq_parent_child; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.parent_child
+    ADD CONSTRAINT uq_parent_child UNIQUE (parent_id, child_id);
+
+
+--
+-- Name: user_family_tree user_family_tree_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.user_family_tree
+    ADD CONSTRAINT user_family_tree_pkey PRIMARY KEY (user_id, tree_id);
+
+
+--
+-- Name: users users_email_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_email_key UNIQUE (email);
+
+
+--
+-- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: family_member_tree_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX family_member_tree_idx ON public.family_member USING btree (family_tree_id);
+
+
+--
+-- Name: family_member_user_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX family_member_user_idx ON public.family_member USING btree (user_id);
+
+
+--
+-- Name: family_tree_created_by_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX family_tree_created_by_idx ON public.family_tree USING btree (created_by);
+
+
+--
+-- Name: invitations_email_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX invitations_email_idx ON public.invitations USING btree (email);
+
+
+--
+-- Name: invitations_tree_status_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX invitations_tree_status_idx ON public.invitations USING btree (tree_id, status);
+
+
+--
+-- Name: marriages_pair_unique; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX marriages_pair_unique ON public.marriages USING btree (LEAST(spouse1_id, spouse2_id), GREATEST(spouse1_id, spouse2_id));
+
+
+--
+-- Name: marriages_spouse2_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX marriages_spouse2_idx ON public.marriages USING btree (spouse2_id);
+
+
+--
+-- Name: parent_child_child_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX parent_child_child_idx ON public.parent_child USING btree (child_id);
+
+
+--
+-- Name: family_member family_member_archive_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER family_member_archive_trigger BEFORE INSERT OR UPDATE ON public.family_member FOR EACH ROW EXECUTE FUNCTION public.manage_family_member_archive();
+
+
+--
+-- Name: parent_child parent_child_same_tree_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER parent_child_same_tree_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.validate_parent_child_tree();
+
+
+--
+-- Name: family_member family_member_family_tree_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.family_member
+    ADD CONSTRAINT family_member_family_tree_id_fkey FOREIGN KEY (family_tree_id) REFERENCES public.family_tree(id) ON DELETE CASCADE;
+
+
+--
+-- Name: family_member family_member_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.family_member
+    ADD CONSTRAINT family_member_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: family_tree family_tree_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.family_tree
+    ADD CONSTRAINT family_tree_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: invitations invitations_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: invitations invitations_tree_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_tree_id_fkey FOREIGN KEY (tree_id) REFERENCES public.family_tree(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marriages marriages_spouse1_tree_fk; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.marriages
+    ADD CONSTRAINT marriages_spouse1_tree_fk FOREIGN KEY (family_tree_id, spouse1_id) REFERENCES public.family_member(family_tree_id, id);
+
+
+--
+-- Name: marriages marriages_spouse2_tree_fk; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.marriages
+    ADD CONSTRAINT marriages_spouse2_tree_fk FOREIGN KEY (family_tree_id, spouse2_id) REFERENCES public.family_member(family_tree_id, id);
+
+
+--
+-- Name: parent_child parent_child_child_tree_fk; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.parent_child
+    ADD CONSTRAINT parent_child_child_tree_fk FOREIGN KEY (family_tree_id, child_id) REFERENCES public.family_member(family_tree_id, id);
+
+
+--
+-- Name: parent_child parent_child_parent_tree_fk; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.parent_child
+    ADD CONSTRAINT parent_child_parent_tree_fk FOREIGN KEY (family_tree_id, parent_id) REFERENCES public.family_member(family_tree_id, id);
+
+
+--
+-- Name: user_family_tree user_family_tree_tree_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.user_family_tree
+    ADD CONSTRAINT user_family_tree_tree_id_fkey FOREIGN KEY (tree_id) REFERENCES public.family_tree(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_family_tree user_family_tree_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.user_family_tree
+    ADD CONSTRAINT user_family_tree_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict 8RZEp1VKXyo8o8ICTqHrk1VDLcOF0wcYEuxgqM5QtxeySm7Ua8vCKmrGtSGWgRj
+
