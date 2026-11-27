@@ -6,6 +6,18 @@
 @spouse1Id = 1
 @spouse2Id = 2
 
+### Get tree details
+GET {{baseUrl}}/api/trees/{{treeId}}
+
+### Update tree details
+PUT {{baseUrl}}/api/trees/{{treeId}}
+Content-Type: application/json
+
+{
+  "name": "Lovelace Family",
+  "description": "Family history"
+}
+
 ### Get active members in a tree
 GET {{baseUrl}}/api/trees/{{treeId}}/members
 
@@ -54,6 +66,14 @@ Content-Type: application/json
   "type": "Biological"
 }
 
+### Update a parent link's relationship type
+PUT {{baseUrl}}/api/trees/{{treeId}}/parent-links/{{parentId}}/{{childId}}
+Content-Type: application/json
+
+{
+  "type": "Adoptive"
+}
+
 ### Delete a parent link by composite key
 DELETE {{baseUrl}}/api/trees/{{treeId}}/parent-links/{{parentId}}/{{childId}}
 
@@ -68,6 +88,15 @@ Content-Type: application/json
   "spouse1Id": {{spouse1Id}},
   "spouse2Id": {{spouse2Id}},
   "dateMarried": "2000-01-01"
+}
+
+### Update marriage dates (null clears a date)
+PUT {{baseUrl}}/api/trees/{{treeId}}/marriages/{{spouse1Id}}/{{spouse2Id}}
+Content-Type: application/json
+
+{
+  "dateMarried": "2000-01-01",
+  "dateDivorced": null
 }
 
 ### Delete a marriage by composite key

@@ -7,20 +7,17 @@ namespace LafadaluFamilyTree.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public sealed class MarriagesController : ControllerBase
-{
+public sealed class MarriagesController : ControllerBase {
     private readonly FamilyTreeDbContext _context;
 
-    public MarriagesController(FamilyTreeDbContext context)
-    {
+    public MarriagesController(FamilyTreeDbContext context) {
         _context = context;
     }
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Marriage>>> GetMarriages(
         [FromQuery] long? treeId,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         if (treeId is null)
             return BadRequest("A treeId query parameter is required.");
 
@@ -37,8 +34,7 @@ public sealed class MarriagesController : ControllerBase
     public async Task<ActionResult<Marriage>> GetMarriage(
         long spouse1Id,
         long spouse2Id,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var marriage = await _context.Marriages
             .AsNoTracking()
             .SingleOrDefaultAsync(
@@ -57,8 +53,7 @@ public sealed class MarriagesController : ControllerBase
         long spouse1Id,
         long spouse2Id,
         Marriage request,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         if (spouse1Id != request.Spouse1Id || spouse2Id != request.Spouse2Id)
             return BadRequest();
 
@@ -83,8 +78,7 @@ public sealed class MarriagesController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<Marriage>> PostMarriage(
         Marriage request,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var activeMemberCount = await _context.FamilyMembers.CountAsync(member =>
                 member.FamilyTreeId == request.FamilyTreeId &&
                 !member.IsArchived &&
@@ -96,13 +90,11 @@ public sealed class MarriagesController : ControllerBase
         if (await _context.Marriages.AnyAsync(marriage =>
                 marriage.Spouse1Id == request.Spouse1Id &&
                 marriage.Spouse2Id == request.Spouse2Id,
-                cancellationToken))
-        {
+                cancellationToken)) {
             return Conflict();
         }
 
-        var marriageToCreate = new Marriage
-        {
+        var marriageToCreate = new Marriage {
             FamilyTreeId = request.FamilyTreeId,
             Spouse1Id = request.Spouse1Id,
             Spouse2Id = request.Spouse2Id,
@@ -114,8 +106,7 @@ public sealed class MarriagesController : ControllerBase
 
         return CreatedAtAction(
             nameof(GetMarriage),
-            new
-            {
+            new {
                 spouse1Id = marriageToCreate.Spouse1Id,
                 spouse2Id = marriageToCreate.Spouse2Id
             },
@@ -126,8 +117,7 @@ public sealed class MarriagesController : ControllerBase
     public async Task<IActionResult> DeleteMarriage(
         long spouse1Id,
         long spouse2Id,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var marriage = await _context.Marriages.SingleOrDefaultAsync(
             candidate =>
                 candidate.Spouse1Id == spouse1Id &&
