@@ -1,0 +1,77 @@
+/* Tree templates. Each theme is a set of tokens; the chart only reads tokens. */
+.chart {
+  --t-bg: #f2f3f0;
+  --t-band-a: #f2f3f0;
+  --t-band-b: #eaece7;
+  --t-gen: #7a8590;
+  --t-card: #ffffff;
+  --t-card-dead: #f4f5f2;
+  --t-border: #c9cec6;
+  --t-name: #1d2b3a;
+  --t-sub: #5d6875;
+  --t-rel: #2f6b5a;
+  --t-link: #8a949c;
+  --t-marriage: #a35c6e;
+  --t-hl: #d49a1c;
+  --t-hl-fill: #fbf1d6;
+  --t-persp: #1d2b3a;
+  --t-radius: 10px;
+  --t-name-font: var(--font-record);
+  position: relative; width: 100%; height: 100%; background: var(--t-bg); overflow: hidden;
+}
+.chart[data-theme='orchard'] {
+  --t-bg: #eef3ea; --t-band-a: #eef3ea; --t-band-b: #e3ecdd; --t-gen: #5f7a5a;
+  --t-card: #fbfdf8; --t-card-dead: #eef2e9; --t-border: #b7c8ad;
+  --t-name: #22361f; --t-sub: #56704f; --t-rel: #6b4f1d; --t-link: #7c9a6f;
+  --t-marriage: #b3613f; --t-hl: #c7841a; --t-hl-fill: #fcefd3; --t-persp: #22361f; --t-radius: 22px;
+}
+.chart[data-theme='dusk'] {
+  --t-bg: #182230; --t-band-a: #182230; --t-band-b: #1d2939; --t-gen: #7d8ea3;
+  --t-card: #24324a; --t-card-dead: #1f2b3f; --t-border: #36486a;
+  --t-name: #eef2f7; --t-sub: #a6b3c4; --t-rel: #8fc2ae; --t-link: #4f6383;
+  --t-marriage: #d88ea0; --t-hl: #f0c04f; --t-hl-fill: #3a3a2c; --t-persp: #f0f3f7; --t-radius: 8px;
+}
+.chart[data-theme='print'] {
+  --t-bg: #ffffff; --t-band-a: #ffffff; --t-band-b: #ffffff; --t-gen: #000000;
+  --t-card: #ffffff; --t-card-dead: #ffffff; --t-border: #000000;
+  --t-name: #000000; --t-sub: #333333; --t-rel: #333333; --t-link: #000000;
+  --t-marriage: #000000; --t-hl: #000000; --t-hl-fill: #ececec; --t-persp: #000000; --t-radius: 0px;
+  --t-name-font: var(--font-ui);
+}
+
+.chart-svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+.chart-svg:active { cursor: grabbing; }
+
+.band-even { fill: var(--t-band-a); }
+.band-odd { fill: var(--t-band-b); }
+.chart[data-theme='print'] .band rect { stroke: #e2e2e2; stroke-dasharray: 2 4; }
+.gen-label { fill: var(--t-gen); font-family: var(--font-ui); font-weight: 600; pointer-events: none; }
+
+.edge { fill: none; stroke: var(--t-link); stroke-width: 1.6; transition: stroke 0.25s, opacity 0.25s, stroke-width 0.25s; }
+.edge.adoptive { stroke-dasharray: 6 5; }
+.edge.on-path { stroke: var(--t-hl); stroke-width: 3.2; }
+.marriage line { stroke: var(--t-marriage); stroke-width: 2.2; transition: stroke 0.25s, stroke-width 0.25s; }
+.marriage circle { fill: var(--t-bg); stroke: var(--t-marriage); stroke-width: 2; }
+.marriage.on-path line { stroke: var(--t-hl); stroke-width: 3.6; }
+.marriage.on-path circle { stroke: var(--t-hl); }
+.edge.dim, .marriage.dim { opacity: 0.18; }
+
+.node { cursor: pointer; outline: none; transition: opacity 0.25s; }
+.node .card { fill: var(--t-card); stroke: var(--t-border); stroke-width: 1.2; rx: var(--t-radius); transition: stroke 0.2s, fill 0.2s, stroke-width 0.2s; }
+.node.deceased .card { fill: var(--t-card-dead); }
+.node.isolated .card { stroke-dasharray: 4 3; }
+.node .name { font-family: var(--t-name-font); font-size: 15px; font-weight: 600; fill: var(--t-name); }
+.node .years { font-family: var(--font-ui); font-size: 11.5px; fill: var(--t-sub); }
+.node.deceased .years { font-style: italic; }
+.node .rel { font-family: var(--font-ui); font-size: 11px; font-weight: 600; fill: var(--t-rel); }
+.node:hover .card { stroke: var(--t-name); }
+.node:focus-visible .card { stroke: var(--focus); stroke-width: 3; }
+.node.on-path .card { stroke: var(--t-hl); stroke-width: 2.2; }
+.node.is-perspective .card { stroke: var(--t-persp); stroke-width: 3; }
+.node.is-selected .card { stroke: var(--t-hl); stroke-width: 3.5; fill: var(--t-hl-fill); }
+.node.dim { opacity: 0.22; }
+
+.chart-svg:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  .chart .node, .chart .node .card, .chart .edge, .chart .marriage line { transition: none; }
+}
