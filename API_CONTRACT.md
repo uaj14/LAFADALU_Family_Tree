@@ -1,0 +1,50 @@
+# Family tree API contract
+
+The tree-scoped API is the frontend-facing contract. IDs in paths and payloads
+are numeric database IDs. Enums are JSON strings, for example `"Female"` and
+`"Biological"`. Dates use ISO `yyyy-MM-dd` values.
+
+## Members
+
+- `GET /api/trees/{treeId}/members` returns active members in that tree.
+- `POST /api/trees/{treeId}/members` creates a member and returns `201`.
+- `GET /api/trees/{treeId}/members/{memberId}` retrieves an active member.
+- `PUT /api/trees/{treeId}/members/{memberId}` updates member details.
+- `DELETE /api/trees/{treeId}/members/{memberId}` removes the member and their
+  parent-child and marriage links.
+
+Member request fields are `firstName`, `lastName`, `gender`, optional
+`birthDate`, `deathDate`, `photoUrl`, and `biography`. `familyTreeId` is taken
+from the route.
+
+## Graph
+
+- `GET /api/trees/{treeId}/graph` returns `{ "nodes": [...], "links": [...] }`.
+- Optional `startingPersonId` validates a requested active member; the response
+  still includes every active member in the tree, including disconnected
+  components.
+- Nodes contain `id`, `name`, `gender`, `birthDate`, `deathDate`, and
+  `familyTreeId`. Links contain `source`, `target`, and `relationship`.
+
+## Relationships
+
+- `GET /api/trees/{treeId}/parent-links` lists directed parent-child links.
+- `POST /api/trees/{treeId}/parent-links` accepts `parentId`, `childId`, and
+  `type`.
+- `DELETE /api/trees/{treeId}/parent-links/{parentId}/{childId}` deletes a
+  composite-key parent-child link.
+- `GET /api/trees/{treeId}/marriages` lists marriages.
+- `POST /api/trees/{treeId}/marriages` accepts `spouse1Id`, `spouse2Id`, and
+  optional `dateMarried` and `dateDivorced`.
+- `DELETE /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` deletes a
+  composite-key marriage.
+
+The previous table endpoints remain available for compatibility. Their list
+endpoints require a `treeId` query parameter; relationship item endpoints use
+both key values.
+
+The application currently has no authentication provider configured. As a
+safe default, fields whose visibility is `admins_editors` or `member_only` are
+omitted from member and graph responses; only `all_members` fields are sent.
+Role- and owner-based access will require wiring the authentication provider
+and tree membership authorization.

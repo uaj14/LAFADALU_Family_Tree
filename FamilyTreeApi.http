@@ -1,0 +1,74 @@
+@baseUrl = http://localhost:5043
+@treeId = 2
+@memberId = 1
+@parentId = 1
+@childId = 2
+@spouse1Id = 1
+@spouse2Id = 2
+
+### Get active members in a tree
+GET {{baseUrl}}/api/trees/{{treeId}}/members
+
+### Get a member
+GET {{baseUrl}}/api/trees/{{treeId}}/members/{{memberId}}
+
+### Get the D3 graph (includes disconnected active members)
+GET {{baseUrl}}/api/trees/{{treeId}}/graph
+
+### Create a member
+POST {{baseUrl}}/api/trees/{{treeId}}/members
+Content-Type: application/json
+
+{
+  "firstName": "Ada",
+  "lastName": "Lovelace",
+  "gender": "Female",
+  "birthDate": "1815-12-10"
+}
+
+### Update a member
+PUT {{baseUrl}}/api/trees/{{treeId}}/members/{{memberId}}
+Content-Type: application/json
+
+{
+  "firstName": "Ada",
+  "lastName": "Lovelace",
+  "gender": "Female",
+  "birthDate": "1815-12-10",
+  "deathDate": "1852-11-27"
+}
+
+### Delete a member and its relationships
+DELETE {{baseUrl}}/api/trees/{{treeId}}/members/{{memberId}}
+
+### List parent links
+GET {{baseUrl}}/api/trees/{{treeId}}/parent-links
+
+### Create a parent link
+POST {{baseUrl}}/api/trees/{{treeId}}/parent-links
+Content-Type: application/json
+
+{
+  "parentId": {{parentId}},
+  "childId": {{childId}},
+  "type": "Biological"
+}
+
+### Delete a parent link by composite key
+DELETE {{baseUrl}}/api/trees/{{treeId}}/parent-links/{{parentId}}/{{childId}}
+
+### List marriages
+GET {{baseUrl}}/api/trees/{{treeId}}/marriages
+
+### Create a marriage
+POST {{baseUrl}}/api/trees/{{treeId}}/marriages
+Content-Type: application/json
+
+{
+  "spouse1Id": {{spouse1Id}},
+  "spouse2Id": {{spouse2Id}},
+  "dateMarried": "2000-01-01"
+}
+
+### Delete a marriage by composite key
+DELETE {{baseUrl}}/api/trees/{{treeId}}/marriages/{{spouse1Id}}/{{spouse2Id}}

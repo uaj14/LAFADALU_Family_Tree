@@ -1,108 +1,144 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
-namespace LafadaluFamilyTree.Controllers
+namespace LafadaluFamilyTree.Controllers;
+
+[Route("api/[controller]")]
+[ApiController]
+public sealed class FamilyMembersController : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class FamilyMembersController : ControllerBase
+    private readonly FamilyTreeDbContext _context;
+
+    public FamilyMembersController(FamilyTreeDbContext context)
     {
-        private readonly FamilyTreeDbContext _context;
+        _context = context;
+    }
 
-        public FamilyMembersController(FamilyTreeDbContext context)
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<TreeMemberResponse>>> GetFamilyMembers(
+        [FromQuery] long? treeId,
+        CancellationToken cancellationToken)
+    {
+        if (treeId is null)
+            return BadRequest("A treeId query parameter is required.");
+
+        var members = await _context.FamilyMembers
+            .AsNoTracking()
+            .Where(member =>
+                member.FamilyTreeId == treeId.Value &&
+                !member.IsArchived)
+            .ToListAsync(cancellationToken);
+
+        return members.Select(TreeMemberResponse.From).ToList();
+    }
+
+    [HttpGet("{id:long}")]
+    public async Task<ActionResult<TreeMemberResponse>> GetFamilyMember(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var member = await _context.FamilyMembers
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == id && !candidate.IsArchived,
+                cancellationToken);
+
+        return member is null
+            ? NotFound()
+            : TreeMemberResponse.From(member);
+    }
+
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> PutFamilyMember(
+        long id,
+        FamilyMember request,
+        CancellationToken cancellationToken)
+    {
+        if (id != request.Id)
+            return BadRequest();
+
+        var member = await _context.FamilyMembers.SingleOrDefaultAsync(
+            candidate => candidate.Id == id,
+            cancellationToken);
+
+        if (member is null)
+            return NotFound();
+
+        member.FirstName = request.FirstName;
+        member.LastName = request.LastName;
+        member.Gender = request.Gender;
+        member.BirthDate = request.BirthDate;
+        member.DeathDate = request.DeathDate;
+        member.PhotoUrl = request.PhotoUrl;
+        member.Biography = request.Biography;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<TreeMemberResponse>> PostFamilyMember(
+        FamilyMember request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Id != 0)
+            return BadRequest("A new family member must not specify an id.");
+
+        if (!await _context.FamilyTrees.AnyAsync(
+                tree => tree.Id == request.FamilyTreeId,
+                cancellationToken))
         {
-            _context = context;
+            return NotFound("The family tree does not exist.");
         }
 
-        // GET: api/FamilyMembers
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<FamilyMember>>> GetFamilyMembers()
+        var member = new FamilyMember
         {
-            return await _context.FamilyMembers.ToListAsync();
-        }
+            FamilyTreeId = request.FamilyTreeId,
+            FirstName = request.FirstName,
+            LastName = request.LastName,
+            Gender = request.Gender,
+            BirthDate = request.BirthDate,
+            DeathDate = request.DeathDate,
+            PhotoUrl = request.PhotoUrl,
+            Biography = request.Biography
+        };
 
-        // GET: api/FamilyMembers/5
-        [HttpGet("{id}")]
-        public async Task<ActionResult<FamilyMember>> GetFamilyMember(long id)
-        {
-            var familyMember = await _context.FamilyMembers.FindAsync(id);
+        _context.FamilyMembers.Add(member);
+        await _context.SaveChangesAsync(cancellationToken);
 
-            if (familyMember == null)
-            {
-                return NotFound();
-            }
+        return CreatedAtAction(
+            nameof(GetFamilyMember),
+            new { id = member.Id },
+            TreeMemberResponse.From(member));
+    }
 
-            return familyMember;
-        }
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> DeleteFamilyMember(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var member = await _context.FamilyMembers.SingleOrDefaultAsync(
+            candidate => candidate.Id == id,
+            cancellationToken);
 
-        // PUT: api/FamilyMembers/5
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPut("{id}")]
-        public async Task<IActionResult> PutFamilyMember(long id, FamilyMember familyMember)
-        {
-            if (id != familyMember.Id)
-            {
-                return BadRequest();
-            }
+        if (member is null)
+            return NotFound();
 
-            _context.Entry(familyMember).State = EntityState.Modified;
+        var parentLinks = await _context.ParentChildren
+            .Where(link => link.ParentId == id || link.ChildId == id)
+            .ToListAsync(cancellationToken);
+        var marriages = await _context.Marriages
+            .Where(marriage =>
+                marriage.Spouse1Id == id || marriage.Spouse2Id == id)
+            .ToListAsync(cancellationToken);
 
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!FamilyMemberExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
+        _context.ParentChildren.RemoveRange(parentLinks);
+        _context.Marriages.RemoveRange(marriages);
+        _context.FamilyMembers.Remove(member);
+        await _context.SaveChangesAsync(cancellationToken);
 
-            return NoContent();
-        }
-
-        // POST: api/FamilyMembers
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPost]
-        public async Task<ActionResult<FamilyMember>> PostFamilyMember(FamilyMember familyMember)
-        {
-            _context.FamilyMembers.Add(familyMember);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction("GetFamilyMember", new { id = familyMember.Id }, familyMember);
-        }
-
-        // DELETE: api/FamilyMembers/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteFamilyMember(long id)
-        {
-            var familyMember = await _context.FamilyMembers.FindAsync(id);
-            if (familyMember == null)
-            {
-                return NotFound();
-            }
-
-            _context.FamilyMembers.Remove(familyMember);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
-
-        private bool FamilyMemberExists(long id)
-        {
-            return _context.FamilyMembers.Any(e => e.Id == id);
-        }
+        return NoContent();
     }
 }

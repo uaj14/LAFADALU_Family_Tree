@@ -378,6 +378,8 @@ public class FamilyRelationsIdentifierTests {
 
                         npgsqlOptions.MapEnum<ParentChildType>(
                             "parent_child_type");
+                        npgsqlOptions.MapEnum<MemberVisibility>(
+                            "member_visibility");
                     })
                 .Options;
 
