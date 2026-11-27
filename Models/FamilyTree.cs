@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace LafadaluFamilyTree.Models;
 
@@ -15,6 +16,7 @@ public partial class FamilyTree
 
     public DateTime CreatedAt { get; set; }
 
+    [ValidateNever]
     public virtual User CreatedByNavigation { get; set; } = null!;
 
     public virtual ICollection<FamilyMember> FamilyMembers { get; set; } = new List<FamilyMember>();

@@ -51,7 +51,13 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.ArchivedAt).HasColumnName("archived_at");
             entity.Property(e => e.Biography).HasColumnName("biography");
             entity.Property(e => e.BirthDate).HasColumnName("birth_date");
+            entity.Property(e => e.BirthVisibility)
+                .HasColumnName("birth_visibility")
+                .HasColumnType("member_visibility");
             entity.Property(e => e.DeathDate).HasColumnName("death_date");
+            entity.Property(e => e.DeathVisibility)
+                .HasColumnName("death_visibility")
+                .HasColumnType("member_visibility");
             entity.Property(e => e.FamilyTreeId).HasColumnName("family_tree_id");
             entity.Property(e => e.FirstName).HasColumnName("first_name");
             entity.Property(e => e.Gender)
@@ -60,7 +66,13 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.IsArchived).HasColumnName("is_archived");
             entity.Property(e => e.LastName).HasColumnName("last_name");
             entity.Property(e => e.PhotoUrl).HasColumnName("photo_url");
+            entity.Property(e => e.PhotoVisibility)
+                .HasColumnName("photo_visibility")
+                .HasColumnType("member_visibility");
             entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.BiographyVisibility)
+                .HasColumnName("biography_visibility")
+                .HasColumnType("member_visibility");
 
             entity.HasOne(d => d.FamilyTree).WithMany(p => p.FamilyMembers)
                 .HasForeignKey(d => d.FamilyTreeId)

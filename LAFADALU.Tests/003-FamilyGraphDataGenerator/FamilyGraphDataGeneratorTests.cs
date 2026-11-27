@@ -58,6 +58,7 @@ public class FamilyGraphDataGeneratorTests {
                 npgsqlOptions => {
                     npgsqlOptions.MapEnum<GenderEnum>("gender");
                     npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+                    npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
                 })
             .Options;
 

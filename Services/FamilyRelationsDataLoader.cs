@@ -15,35 +15,37 @@ namespace LAFADALU.Services {
 
         public async Task<FamilyMember?> LoadFamilyGraphAsync(
             long familyTreeId,
-            long startingPersonId) {
-            // Retrieve all members belonging to this family tree.
+            long startingPersonId,
+            CancellationToken cancellationToken = default) {
+            var members = await LoadFamilyTreeMembersAsync(
+                familyTreeId,
+                cancellationToken);
+            return members.SingleOrDefault(m => m.Id == startingPersonId);
+        }
+
+        public async Task<List<FamilyMember>> LoadFamilyTreeMembersAsync(
+            long familyTreeId,
+            CancellationToken cancellationToken = default) {
             var members = await _context.FamilyMembers
                 .AsNoTracking()
-                .Where(m => m.FamilyTreeId == familyTreeId)
-                .ToListAsync();
+                .Where(m =>
+                    m.FamilyTreeId == familyTreeId &&
+                    !m.IsArchived)
+                .ToListAsync(cancellationToken);
 
-            // Create a lookup for quickly finding members by ID.
             var membersById = members.ToDictionary(m => m.Id);
             var memberIds = members
                 .Select(m => m.Id)
                 .ToArray();
 
-            // Find the starting person.
-            if (!membersById.TryGetValue(
-                startingPersonId,
-                out var startingPerson)) {
-                return null;
-            }
-
-            // Retrieve parent-child relationships within this tree.
             var parentChildRelations = await _context.ParentChildren
                 .AsNoTracking()
                 .Where(r =>
+                    r.FamilyTreeId == familyTreeId &&
                     memberIds.Contains(r.ParentId) &&
                     memberIds.Contains(r.ChildId))
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
 
-            // Connect parents and children.
             foreach (var relation in parentChildRelations) {
                 var parent = membersById[relation.ParentId];
                 var child = membersById[relation.ChildId];
@@ -55,16 +57,14 @@ namespace LAFADALU.Services {
                 child.Parents.Add(relation);
             }
 
-            // Retrieve current marriages within this tree.
             var marriages = await _context.Marriages
                 .AsNoTracking()
                 .Where(m =>
+                    m.FamilyTreeId == familyTreeId &&
                     memberIds.Contains(m.Spouse1Id) &&
-                    memberIds.Contains(m.Spouse2Id) &&
-                    m.DateDivorced == null)
-                .ToListAsync();
+                    memberIds.Contains(m.Spouse2Id))
+                .ToListAsync(cancellationToken);
 
-            // Connect spouses.
             foreach (var marriage in marriages) {
                 var spouse1 = membersById[marriage.Spouse1Id];
                 var spouse2 = membersById[marriage.Spouse2Id];
@@ -76,7 +76,7 @@ namespace LAFADALU.Services {
                 spouse2.MarriageSpouse2s.Add(marriage);
             }
 
-            return startingPerson;
+            return members;
         }
     }
 }

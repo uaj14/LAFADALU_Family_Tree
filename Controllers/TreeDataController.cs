@@ -1,0 +1,467 @@
+using System.ComponentModel.DataAnnotations;
+using LafadaluFamilyTree.Data;
+using LafadaluFamilyTree.Models;
+using LAFADALU.Services.FamilyGraph;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace LafadaluFamilyTree.Controllers;
+
+/// <summary>Member data returned by the tree-scoped API.</summary>
+public sealed record TreeMemberResponse(
+    long Id,
+    long FamilyTreeId,
+    string FirstName,
+    string LastName,
+    GenderEnum Gender,
+    DateOnly? BirthDate,
+    DateOnly? DeathDate,
+    string? PhotoUrl,
+    string? Biography)
+{
+    public static TreeMemberResponse From(FamilyMember member) =>
+        new(
+            member.Id,
+            member.FamilyTreeId,
+            member.FirstName,
+            member.LastName,
+            member.Gender,
+            member.BirthVisibility == MemberVisibility.AllMembers
+                ? member.BirthDate
+                : null,
+            member.DeathVisibility == MemberVisibility.AllMembers
+                ? member.DeathDate
+                : null,
+            member.PhotoVisibility == MemberVisibility.AllMembers
+                ? member.PhotoUrl
+                : null,
+            member.BiographyVisibility == MemberVisibility.AllMembers
+                ? member.Biography
+                : null);
+}
+
+/// <summary>Fields used to create a member in a family tree.</summary>
+public sealed record CreateTreeMemberRequest
+{
+    [Required, MaxLength(200)]
+    public required string FirstName { get; init; }
+
+    [Required, MaxLength(200)]
+    public required string LastName { get; init; }
+
+    public required GenderEnum Gender { get; init; }
+
+    public DateOnly? BirthDate { get; init; }
+
+    public DateOnly? DeathDate { get; init; }
+
+    [MaxLength(2048)]
+    public string? PhotoUrl { get; init; }
+
+    public string? Biography { get; init; }
+}
+
+/// <summary>Fields used to update an existing family-tree member.</summary>
+public sealed record UpdateTreeMemberRequest
+{
+    [Required, MaxLength(200)]
+    public required string FirstName { get; init; }
+
+    [Required, MaxLength(200)]
+    public required string LastName { get; init; }
+
+    public required GenderEnum Gender { get; init; }
+
+    public DateOnly? BirthDate { get; init; }
+
+    public DateOnly? DeathDate { get; init; }
+
+    [MaxLength(2048)]
+    public string? PhotoUrl { get; init; }
+
+    public string? Biography { get; init; }
+}
+
+/// <summary>Represents a directed parent-to-child relationship.</summary>
+public sealed record ParentLinkResponse(
+    long ParentId,
+    long ChildId,
+    ParentChildType Type);
+
+/// <summary>Fields used to create a parent-to-child relationship.</summary>
+public sealed record CreateParentLinkRequest(
+    long ParentId,
+    long ChildId,
+    ParentChildType Type);
+
+/// <summary>Represents a marriage relationship between two members.</summary>
+public sealed record MarriageResponse(
+    long Spouse1Id,
+    long Spouse2Id,
+    DateOnly? DateMarried,
+    DateOnly? DateDivorced);
+
+/// <summary>Fields used to create a marriage relationship.</summary>
+public sealed record CreateMarriageRequest(
+    long Spouse1Id,
+    long Spouse2Id,
+    DateOnly? DateMarried,
+    DateOnly? DateDivorced);
+
+[ApiController]
+[Route("api/trees/{treeId:long}")]
+public sealed class TreeDataController : ControllerBase
+{
+    private readonly FamilyTreeDbContext _context;
+
+    public TreeDataController(FamilyTreeDbContext context)
+    {
+        _context = context;
+    }
+
+    [HttpGet("members")]
+    [ProducesResponseType(typeof(IReadOnlyList<TreeMemberResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TreeMemberResponse>>> GetMembers(
+        long treeId,
+        CancellationToken cancellationToken)
+    {
+        var members = await _context.FamilyMembers
+            .AsNoTracking()
+            .Where(member => member.FamilyTreeId == treeId && !member.IsArchived)
+            .OrderBy(member => member.Id)
+            .ToListAsync(cancellationToken);
+
+        return Ok(members.Select(TreeMemberResponse.From).ToList());
+    }
+
+    [HttpGet("members/{memberId:long}")]
+    [ProducesResponseType(typeof(TreeMemberResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TreeMemberResponse>> GetMember(
+        long treeId,
+        long memberId,
+        CancellationToken cancellationToken)
+    {
+        var member = await _context.FamilyMembers
+            .AsNoTracking()
+            .Where(candidate =>
+                candidate.Id == memberId &&
+                candidate.FamilyTreeId == treeId &&
+                !candidate.IsArchived)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return member is null
+            ? NotFound()
+            : Ok(TreeMemberResponse.From(member));
+    }
+
+    [HttpPost("members")]
+    [ProducesResponseType(typeof(TreeMemberResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TreeMemberResponse>> CreateMember(
+        long treeId,
+        CreateTreeMemberRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await _context.FamilyTrees.AnyAsync(
+                tree => tree.Id == treeId,
+                cancellationToken))
+        {
+            return NotFound();
+        }
+
+        var member = new FamilyMember
+        {
+            FamilyTreeId = treeId,
+            FirstName = request.FirstName,
+            LastName = request.LastName,
+            Gender = request.Gender,
+            BirthDate = request.BirthDate,
+            DeathDate = request.DeathDate,
+            PhotoUrl = request.PhotoUrl,
+            Biography = request.Biography
+        };
+
+        _context.FamilyMembers.Add(member);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var response = TreeMemberResponse.From(member);
+        return CreatedAtAction(
+            nameof(GetMember),
+            new { treeId, memberId = member.Id },
+            response);
+    }
+
+    [HttpPut("members/{memberId:long}")]
+    [ProducesResponseType(typeof(TreeMemberResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TreeMemberResponse>> UpdateMember(
+        long treeId,
+        long memberId,
+        UpdateTreeMemberRequest request,
+        CancellationToken cancellationToken)
+    {
+        var member = await _context.FamilyMembers.SingleOrDefaultAsync(
+            candidate =>
+                candidate.Id == memberId &&
+                candidate.FamilyTreeId == treeId &&
+                !candidate.IsArchived,
+            cancellationToken);
+
+        if (member is null)
+            return NotFound();
+
+        member.FirstName = request.FirstName;
+        member.LastName = request.LastName;
+        member.Gender = request.Gender;
+        member.BirthDate = request.BirthDate;
+        member.DeathDate = request.DeathDate;
+        member.PhotoUrl = request.PhotoUrl;
+        member.Biography = request.Biography;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(TreeMemberResponse.From(member));
+    }
+
+    [HttpDelete("members/{memberId:long}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteMember(
+        long treeId,
+        long memberId,
+        CancellationToken cancellationToken)
+    {
+        var member = await _context.FamilyMembers.SingleOrDefaultAsync(
+            candidate =>
+                candidate.Id == memberId &&
+                candidate.FamilyTreeId == treeId,
+            cancellationToken);
+
+        if (member is null)
+            return NotFound();
+
+        var parentLinks = await _context.ParentChildren
+            .Where(link =>
+                link.FamilyTreeId == treeId &&
+                (link.ParentId == memberId || link.ChildId == memberId))
+            .ToListAsync(cancellationToken);
+        var marriages = await _context.Marriages
+            .Where(marriage =>
+                marriage.FamilyTreeId == treeId &&
+                (marriage.Spouse1Id == memberId || marriage.Spouse2Id == memberId))
+            .ToListAsync(cancellationToken);
+
+        _context.ParentChildren.RemoveRange(parentLinks);
+        _context.Marriages.RemoveRange(marriages);
+        _context.FamilyMembers.Remove(member);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpGet("parent-links")]
+    [ProducesResponseType(typeof(IReadOnlyList<ParentLinkResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ParentLinkResponse>>> GetParentLinks(
+        long treeId,
+        CancellationToken cancellationToken)
+    {
+        var links = await _context.ParentChildren
+            .AsNoTracking()
+            .Where(link =>
+                link.FamilyTreeId == treeId &&
+                !link.Parent.IsArchived &&
+                !link.Child.IsArchived)
+            .OrderBy(link => link.ParentId)
+            .ThenBy(link => link.ChildId)
+            .Select(link => new ParentLinkResponse(
+                link.ParentId,
+                link.ChildId,
+                link.Type))
+            .ToListAsync(cancellationToken);
+
+        return Ok(links);
+    }
+
+    [HttpPost("parent-links")]
+    [ProducesResponseType(typeof(ParentLinkResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ParentLinkResponse>> CreateParentLink(
+        long treeId,
+        CreateParentLinkRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.ParentId == request.ChildId ||
+            !await HasActiveMembersAsync(
+                treeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
+        {
+            return NotFound();
+        }
+
+        if (await _context.ParentChildren.AnyAsync(link =>
+                link.FamilyTreeId == treeId &&
+                link.ParentId == request.ParentId &&
+                link.ChildId == request.ChildId,
+                cancellationToken))
+        {
+            return Conflict();
+        }
+
+        var link = new ParentChild
+        {
+            FamilyTreeId = treeId,
+            ParentId = request.ParentId,
+            ChildId = request.ChildId,
+            Type = request.Type
+        };
+
+        _context.ParentChildren.Add(link);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var response = new ParentLinkResponse(
+            link.ParentId,
+            link.ChildId,
+            link.Type);
+        return Created(
+            $"/api/trees/{treeId}/parent-links",
+            response);
+    }
+
+    [HttpDelete("parent-links/{parentId:long}/{childId:long}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteParentLink(
+        long treeId,
+        long parentId,
+        long childId,
+        CancellationToken cancellationToken)
+    {
+        var link = await _context.ParentChildren.SingleOrDefaultAsync(
+            candidate =>
+                candidate.FamilyTreeId == treeId &&
+                candidate.ParentId == parentId &&
+                candidate.ChildId == childId,
+            cancellationToken);
+
+        if (link is null)
+            return NotFound();
+
+        _context.ParentChildren.Remove(link);
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("marriages")]
+    [ProducesResponseType(typeof(IReadOnlyList<MarriageResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<MarriageResponse>>> GetMarriages(
+        long treeId,
+        CancellationToken cancellationToken)
+    {
+        var marriages = await _context.Marriages
+            .AsNoTracking()
+            .Where(marriage =>
+                marriage.FamilyTreeId == treeId &&
+                !marriage.Spouse1.IsArchived &&
+                !marriage.Spouse2.IsArchived)
+            .OrderBy(marriage => marriage.Spouse1Id)
+            .ThenBy(marriage => marriage.Spouse2Id)
+            .Select(marriage => new MarriageResponse(
+                marriage.Spouse1Id,
+                marriage.Spouse2Id,
+                marriage.DateMarried,
+                marriage.DateDivorced))
+            .ToListAsync(cancellationToken);
+
+        return Ok(marriages);
+    }
+
+    [HttpPost("marriages")]
+    [ProducesResponseType(typeof(MarriageResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<MarriageResponse>> CreateMarriage(
+        long treeId,
+        CreateMarriageRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Spouse1Id == request.Spouse2Id ||
+            !await HasActiveMembersAsync(
+                treeId,
+                request.Spouse1Id,
+                request.Spouse2Id,
+                cancellationToken))
+        {
+            return NotFound();
+        }
+
+        if (await _context.Marriages.AnyAsync(marriage =>
+                marriage.FamilyTreeId == treeId &&
+                marriage.Spouse1Id == request.Spouse1Id &&
+                marriage.Spouse2Id == request.Spouse2Id,
+                cancellationToken))
+        {
+            return Conflict();
+        }
+
+        var marriage = new Marriage
+        {
+            FamilyTreeId = treeId,
+            Spouse1Id = request.Spouse1Id,
+            Spouse2Id = request.Spouse2Id,
+            DateMarried = request.DateMarried,
+            DateDivorced = request.DateDivorced
+        };
+
+        _context.Marriages.Add(marriage);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var response = new MarriageResponse(
+            marriage.Spouse1Id,
+            marriage.Spouse2Id,
+            marriage.DateMarried,
+            marriage.DateDivorced);
+        return Created($"/api/trees/{treeId}/marriages", response);
+    }
+
+    [HttpDelete("marriages/{spouse1Id:long}/{spouse2Id:long}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteMarriage(
+        long treeId,
+        long spouse1Id,
+        long spouse2Id,
+        CancellationToken cancellationToken)
+    {
+        var marriage = await _context.Marriages.SingleOrDefaultAsync(
+            candidate =>
+                candidate.FamilyTreeId == treeId &&
+                candidate.Spouse1Id == spouse1Id &&
+                candidate.Spouse2Id == spouse2Id,
+            cancellationToken);
+
+        if (marriage is null)
+            return NotFound();
+
+        _context.Marriages.Remove(marriage);
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private async Task<bool> HasActiveMembersAsync(
+        long treeId,
+        long member1Id,
+        long member2Id,
+        CancellationToken cancellationToken)
+    {
+        var memberCount = await _context.FamilyMembers.CountAsync(member =>
+                member.FamilyTreeId == treeId &&
+                !member.IsArchived &&
+                (member.Id == member1Id || member.Id == member2Id),
+            cancellationToken);
+        return memberCount == 2;
+    }
+
+}
