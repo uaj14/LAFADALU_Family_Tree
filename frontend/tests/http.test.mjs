@@ -103,7 +103,7 @@ test('A stale response cannot expire a newer login',async()=>{
 })
 
 test('Exported API client expires HTTP-backed sessions after a direct write',async()=>{
- const h=await createApiHarness({env:{VITE_USE_MOCK:'false'}})
+ const h=await createApiHarness({env:{VITE_BACKEND:'http'}})
  const {api,subscribeSessionExpired}=await h.load('src/api/index.js')
  let expired=0
  const unsubscribe=subscribeSessionExpired(()=>{expired++})

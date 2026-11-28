@@ -6,11 +6,6 @@ import { buildIndex, relationshipBetween, relationshipsFrom } from './mock/relat
 const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 const ROLE = 'owner'
 const DEFAULT_VISIBILITY = { birth: 'members', death: 'members', photo: 'members', biography: 'contributors' }
-const LOCAL_USER = {
-  id: Number(import.meta.env.VITE_BACKEND_USER_ID || 1),
-  email: 'local@lafadalu.dev',
-  displayName: 'Local developer',
-}
 
 async function request(method, path, body, notFoundMessage) {
   let response
@@ -137,6 +132,19 @@ function shapeTree(tree, people) {
   }
 }
 
+function authUser(user) {
+  if (!user || !Number.isSafeInteger(user.id) || typeof user.email !== 'string' || typeof user.displayName !== 'string') {
+    throw new ApiError(502, 'Backend returned an invalid authenticated user.')
+  }
+  return user
+}
+
+function authResponse(response) {
+  if (!response || !response.user) throw new ApiError(502, 'Backend returned an invalid authentication response.')
+  const user = authUser(response.user)
+  return { token: response.token ?? null, user }
+}
+
 function requirePerson(people, id) {
   const person = people.find((candidate) => candidate.id === id)
   if (!person) throw new ApiError(404, 'This person is not in the tree.')
@@ -178,11 +186,10 @@ function relationshipIds(id, label) {
 }
 
 export const dotnetApi = {
-  // The backend has no accounts yet; this fixed identity is only for local development.
-  login: async () => ({ token: null, user: LOCAL_USER }),
-  register: async () => ({ token: null, user: LOCAL_USER }),
-  logout: async () => null,
-  me: async () => LOCAL_USER,
+  login: async (input) => authResponse(await sendJson('POST', '/auth/login', input)),
+  register: async (input) => authResponse(await sendJson('POST', '/auth/register', input)),
+  logout: () => sendJson('POST', '/auth/logout'),
+  me: async () => authUser(await getJson('/auth/me')),
 
   listTrees: async () => {
     const trees = list(await getJson('/trees'))
@@ -193,8 +200,9 @@ export const dotnetApi = {
   },
   createTree: async (input) => {
     assertSupportedTreeInput(input)
+    const user = authUser(await getJson('/auth/me'))
     const tree = await sendJson('POST', '/trees', {
-      createdBy: LOCAL_USER.id,
+      createdBy: user.id,
       name: input.name,
       description: input.description || null,
     })
@@ -346,13 +354,7 @@ export const dotnetApi = {
     return relationshipBetween(buildIndex(people, parentLinks, marriages), from, to)
   },
 
-  listAccess: async () => [{
-    userId: LOCAL_USER.id,
-    displayName: LOCAL_USER.displayName,
-    email: LOCAL_USER.email,
-    role: ROLE,
-    memberId: null,
-  }],
+  listAccess: async () => [],
   listInvitations: async () => [],
   createInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
   revokeInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },

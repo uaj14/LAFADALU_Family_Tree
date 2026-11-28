@@ -6,9 +6,14 @@ import { createApiHarness, plain } from './helpers/api-harness.mjs'
 // fixtures-dotnet.json models tree-scoped API responses using camelCase JSON.
 const data = JSON.parse(await fs.readFile(new URL('./fixtures-dotnet.json', import.meta.url), 'utf8'))
 const TREE = data.trees[0].id
+const API_USER = { id: 41, email: 'ada@example.test', displayName: 'Ada Lovelace' }
 
 function route(url, init = {}) {
   const path = url.replace(/^\/api/, '')
+  if (path === '/auth/login' && init.method === 'POST') return { data: { token: null, user: API_USER } }
+  if (path === '/auth/register' && init.method === 'POST') return { data: { token: null, user: { ...API_USER, id: 42 } } }
+  if (path === '/auth/me') return { data: API_USER }
+  if (path === '/auth/logout' && init.method === 'POST') return { status: 204 }
   if (path === '/trees' && init.method === 'POST') {
     const body = JSON.parse(init.body)
     return { data: { id: 99, name: body.name, description: body.description } }
@@ -92,6 +97,18 @@ test('dotnet mode is selected by VITE_BACKEND and disables the demo bar', async 
   assert.equal(USE_MOCK, false)
 })
 
+test('tree API is the default and browser demo requires explicit opt-in', async () => {
+  const backend = await createApiHarness({ env: { VITE_BACKEND: undefined, VITE_USE_MOCK: 'true' } })
+  const backendMode = await backend.load('src/api/index.js')
+  assert.equal(backendMode.USE_DOTNET, true)
+  assert.equal(backendMode.USE_MOCK, false)
+
+  const demo = await createApiHarness({ env: { VITE_BACKEND: 'mock' } })
+  const demoMode = await demo.load('src/api/index.js')
+  assert.equal(demoMode.USE_DOTNET, false)
+  assert.equal(demoMode.USE_MOCK, true)
+})
+
 test('lists backend trees with member counts', async () => {
   const { api } = await dotnet()
   const trees = plain(await api.listTrees())
@@ -148,14 +165,29 @@ test('member links and relationship labels are derived from backend rows', async
   assert.equal(single.category, 'parent')
 })
 
-test('always signed in as the local developer', async () => {
-  const { api } = await dotnet()
-  assert.equal((await api.me()).displayName, 'Local developer')
+test('authentication uses the backend cookie-session endpoints', async () => {
+  const { api, records } = await dotnet()
+  assert.equal((await api.me()).id, API_USER.id)
+  assert.equal((await api.login({ email: API_USER.email, password: 'a long test password' })).user.id, API_USER.id)
+  assert.equal((await api.register({
+    displayName: 'Ada Lovelace',
+    email: API_USER.email,
+    password: 'a long test password',
+  })).user.id, 42)
+  await api.logout()
+  assert.deepEqual(records.map(({ url, method }) => [url, method]), [
+    ['/api/auth/me', 'GET'],
+    ['/api/auth/login', 'POST'],
+    ['/api/auth/register', 'POST'],
+    ['/api/auth/logout', 'POST'],
+  ])
+  assert.ok(records.every((record) => record.credentials === 'include'))
 })
 
 test('missing tree is a 404 and member creation uses the tree-scoped API', async () => {
   const { api, records } = await dotnet()
   await assert.rejects(api.getTree(999), (e) => e.status === 404)
+  await api.login({ email: API_USER.email, password: 'a long test password' })
   const created = await api.createMember(TREE, { firstName: 'X', lastName: '', gender: 'unspecified' })
   assert.equal(created.id, 999)
   assert.ok(records.some((record) =>
@@ -167,8 +199,18 @@ test('missing tree is a 404 and member creation uses the tree-scoped API', async
 test('tree, member, and relationship writes use the documented tree routes', async () => {
   const { api, records } = await dotnet()
 
+  await api.login({ email: API_USER.email, password: 'a long test password' })
   const createdTree = await api.createTree({ name: 'New tree', description: 'Test', visibility: 'private' })
   assert.equal(createdTree.id, 99)
+  const createdFirstMember = await api.createMember(createdTree.id, {
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    gender: 'female',
+  })
+  assert.equal(createdFirstMember.id, 999)
+  const createTreeRequest = records.find((record) => record.url.endsWith('/trees') && record.method === 'POST')
+  assert.equal(JSON.parse(createTreeRequest.body).createdBy, API_USER.id)
+  assert.ok(records.some((record) => record.url.endsWith(`/trees/${createdTree.id}/members`) && record.method === 'POST'))
   await api.updateTree(TREE, { name: 'Renamed tree' })
   await api.deleteTree(TREE)
 
