@@ -8,21 +8,38 @@ adapter and save data only in that browser.
 
 ### 1. Prepare PostgreSQL
 
-Create a local PostgreSQL database and make sure its schema matches the
-application's EF Core model before starting the API. Configure the connection
-string with .NET user secrets from the repository root (replace the example
-values with your local PostgreSQL settings):
+Use a PostgreSQL database that already exists and whose schema matches the
+application's EF Core model. The checked-in default connection string targets
+the database named `postgres`; user secrets or the
+`ConnectionStrings__DefaultConnection` environment variable may override it.
+Configure the connection string with .NET user secrets from the repository
+root, replacing the example values only if you are using a different database:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=lafadalu;Username=postgres;Password=YOUR_LOCAL_PASSWORD" --project .\LafadaluFamilyTree.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=YOUR_LOCAL_PASSWORD" --project .\LafadaluFamilyTree.csproj
 ```
 
 The connection string is intentionally kept out of source control. The
 application reads it from user secrets or the
 `ConnectionStrings__DefaultConnection` environment variable. This repository
-does not currently apply EF migrations automatically; the SQL files in
-`LegacySchemas` are obsolete and should not be used to initialize the current
-database.
+does not currently create databases or apply EF migrations automatically.
+Apply the current database upgrade scripts manually to the database named in
+the effective connection string. For the checked-in default, use:
+
+```powershell
+Set-Location (git rev-parse --show-toplevel)
+Test-Path .\Database\Upgrades\20261128_add_unspecified_gender.sql
+psql -h localhost -p 5432 -U postgres -d postgres -f .\Database\Upgrades\20261128_add_unspecified_gender.sql
+```
+
+If you configure a different database name, make sure that database exists,
+has the current application schema, and use that same name in both the
+connection string and the `psql -d` argument. A database named `lafadalu` is
+not created automatically; do not use that name unless you have created and
+initialized it yourself. The upgrade adds the `unspecified` label to the
+`gender` enum, which is needed when creating a person without selecting male
+or female. SQL files in `LegacySchemas` are obsolete and should not be used to
+initialize the current database.
 
 ### 2. Start the ASP.NET backend
 

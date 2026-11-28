@@ -1,5 +1,4 @@
-// Development adapter for the tree-scoped ASP.NET API. Authentication and
-// authorization are not configured in that backend yet.
+// Adapter for the tree-scoped ASP.NET API and its cookie-based authentication.
 import { ApiError } from './errors'
 import { buildIndex, relationshipBetween, relationshipsFrom } from './mock/relationships'
 
@@ -30,7 +29,24 @@ async function request(method, path, body, notFoundMessage) {
   try {
     data = raw ? JSON.parse(raw) : null
   } catch {
-    if (response.ok) throw new ApiError(502, `Backend returned non-JSON for ${path}.`)
+    if (response.ok) {
+      throw new ApiError(
+        502,
+        `The API returned a non-JSON response for ${path}. Check VITE_API_URL and the backend proxy configuration.`,
+      )
+    }
+    if (response.status === 502 || response.status === 503) {
+      throw new ApiError(
+        response.status,
+        `The API proxy could not reach the ASP.NET backend for ${path}. Start the backend and verify BACKEND_URL (default https://localhost:7180).`,
+      )
+    }
+    if (response.status >= 500) {
+      throw new ApiError(
+        response.status,
+        `The server returned a non-JSON error (${response.status}) for ${path}. Check the ASP.NET terminal output, database connection string, and BACKEND_URL.`,
+      )
+    }
   }
   if (!response.ok) {
     throw new ApiError(

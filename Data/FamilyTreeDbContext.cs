@@ -27,7 +27,7 @@ public partial class FamilyTreeDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder
-            .HasPostgresEnum("gender", new[] { "male", "female" })
+            .HasPostgresEnum("gender", new[] { "male", "female", "unspecified" })
             .HasPostgresEnum("invitation_status", new[] { "pending", "accepted", "revoked", "expired" })
             .HasPostgresEnum("member_visibility", new[] { "all_members", "admins_editors", "member_only" })
             .HasPostgresEnum("parent_child_type", new[] { "biological", "adoptive" })

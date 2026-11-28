@@ -251,3 +251,19 @@ test('HTML fallback from a wrong API URL becomes a readable error', async () => 
   const { api } = await dotnet(() => ({ raw: '<!doctype html>' }))
   await assert.rejects(api.listTrees(), (e) => e.status === 502 && /non-JSON/.test(e.message))
 })
+
+test('non-JSON proxy gateway errors explain how to restore the backend connection', async () => {
+  const { api } = await dotnet(() => ({ status: 502, raw: 'Bad Gateway' }))
+  await assert.rejects(
+    api.login({ email: API_USER.email, password: 'a long test password' }),
+    (error) => error.status === 502 && /Start the backend/.test(error.message) && /BACKEND_URL/.test(error.message),
+  )
+})
+
+test('non-JSON backend errors direct users to backend and database diagnostics', async () => {
+  const { api } = await dotnet(() => ({ status: 500, raw: 'Internal Server Error' }))
+  await assert.rejects(
+    api.login({ email: API_USER.email, password: 'a long test password' }),
+    (error) => error.status === 500 && /ASP.NET terminal/.test(error.message) && /database connection string/.test(error.message),
+  )
+})
