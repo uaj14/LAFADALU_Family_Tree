@@ -1,10 +1,39 @@
 @baseUrl = http://localhost:5043
 @treeId = 2
+@createdBy = 1
 @memberId = 1
 @parentId = 1
 @childId = 2
 @spouse1Id = 1
 @spouse2Id = 2
+
+### List family trees
+GET {{baseUrl}}/api/trees
+
+### Create a family tree
+POST {{baseUrl}}/api/trees
+Content-Type: application/json
+
+{
+  "createdBy": {{createdBy}},
+  "name": "New family tree",
+  "description": "Family history"
+}
+
+### Get tree details
+GET {{baseUrl}}/api/trees/{{treeId}}
+
+### Update tree details
+PUT {{baseUrl}}/api/trees/{{treeId}}
+Content-Type: application/json
+
+{
+  "name": "Lovelace Family",
+  "description": "Family history"
+}
+
+### Delete a family tree and its members/relationships
+DELETE {{baseUrl}}/api/trees/{{treeId}}
 
 ### Get active members in a tree
 GET {{baseUrl}}/api/trees/{{treeId}}/members

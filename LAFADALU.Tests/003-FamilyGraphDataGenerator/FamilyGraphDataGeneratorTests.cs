@@ -31,8 +31,8 @@ public class FamilyGraphDataGeneratorTests {
     /// Creates and configures an Entity Framework Core database context.
     ///
     /// Loads the application's database connection string from
-    /// appsettings.json and environment variables, then configures
-    /// PostgreSQL enum mappings required by the application.
+    /// appsettings.json, user secrets, and environment variables, then
+    /// configures PostgreSQL enum mappings required by the application.
     ///
     /// Expected outcome:
     /// Returns a configured FamilyTreeDbContext connected to the
@@ -41,11 +41,7 @@ public class FamilyGraphDataGeneratorTests {
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(applicationDirectory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var configuration = TestDatabaseConfiguration.Build(applicationDirectory);
 
         var connectionString =
             configuration.GetConnectionString("DefaultConnection");

@@ -3,30 +3,82 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { createApiHarness, plain } from './helpers/api-harness.mjs'
 
-// fixtures-dotnet.json is the feature-tree backend's synthetic_family_backup.sql,
-// serialized the way ASP.NET returns it (camelCase, numeric enums, null navigations).
+// fixtures-dotnet.json models tree-scoped API responses using camelCase JSON.
 const data = JSON.parse(await fs.readFile(new URL('./fixtures-dotnet.json', import.meta.url), 'utf8'))
 const TREE = data.trees[0].id
 
-function route(url) {
+function route(url, init = {}) {
   const path = url.replace(/^\/api/, '')
-  if (path === '/FamilyTrees') return { data: data.trees }
-  const tree = path.match(/^\/FamilyTrees\/(\d+)$/)
-  if (tree) {
+  if (path === '/trees' && init.method === 'POST') {
+    const body = JSON.parse(init.body)
+    return { data: { id: 99, name: body.name, description: body.description } }
+  }
+  if (path === '/trees') return { data: data.trees.map(({ id, name, description }) => ({ id, name, description })) }
+  const tree = path.match(/^\/trees\/(\d+)(?:\/(.*))?$/)
+  if (tree && !tree[2]) {
     const found = data.trees.find((t) => t.id === Number(tree[1]))
+    if (init.method === 'PUT') return { data: { ...found, ...JSON.parse(init.body) } }
+    if (init.method === 'DELETE') return { status: 204 }
     return found ? { data: found } : { status: 404, raw: '' }
   }
-  if (path === '/FamilyMembers') return { data: data.members }
-  if (path === '/ParentChild') return { data: data.parentChild }
-  if (path === '/Marriages') return { data: data.marriages }
+  const treePath = path.match(/^\/trees\/\d+\/(.*)$/)
+  if (treePath?.[1] === 'members' && init.method === 'POST') {
+    return { data: { id: 999, familyTreeId: TREE, ...JSON.parse(init.body) } }
+  }
+  const member = treePath?.[1].match(/^members\/(\d+)$/)
+  if (member && init.method === 'PUT') {
+    return { data: { id: Number(member[1]), familyTreeId: TREE, ...JSON.parse(init.body) } }
+  }
+  if (member && init.method === 'DELETE') return { status: 204 }
+  const parentLink = treePath?.[1].match(/^parent-links\/(\d+)\/(\d+)$/)
+  if (parentLink && init.method === 'PUT') {
+    return { data: { parentId: Number(parentLink[1]), childId: Number(parentLink[2]), ...JSON.parse(init.body) } }
+  }
+  if (parentLink && init.method === 'DELETE') return { status: 204 }
+  if (treePath?.[1] === 'parent-links' && init.method === 'POST') return { data: JSON.parse(init.body) }
+  const marriage = treePath?.[1].match(/^marriages\/(\d+)\/(\d+)$/)
+  if (marriage && init.method === 'PUT') {
+    return { data: { spouse1Id: Number(marriage[1]), spouse2Id: Number(marriage[2]), ...JSON.parse(init.body) } }
+  }
+  if (marriage && init.method === 'DELETE') return { status: 204 }
+  if (treePath?.[1] === 'marriages' && init.method === 'POST') return { data: JSON.parse(init.body) }
+  if (treePath?.[1] === 'members') return { data: data.members }
+  if (treePath?.[1] === 'parent-links') return { data: data.parentChild }
+  if (treePath?.[1] === 'marriages') return { data: data.marriages }
+  if (treePath?.[1] === 'graph') {
+    return {
+      data: {
+        nodes: data.members.map((member) => ({
+          id: member.id,
+          name: `${member.firstName} ${member.lastName}`,
+          gender: member.gender === 1 ? 'Male' : 'Female',
+          birthDate: member.birthDate,
+          deathDate: member.deathDate,
+          familyTreeId: member.familyTreeId,
+        })),
+        links: [
+          ...data.parentChild.map((link) => ({
+            source: link.parentId,
+            target: link.childId,
+            relationship: link.type === 1 ? 'Adoptive' : 'Biological',
+          })),
+          ...data.marriages.filter((marriage) => !marriage.dateDivorced).map((marriage) => ({
+            source: marriage.spouse1Id,
+            target: marriage.spouse2Id,
+            relationship: 'spouse',
+          })),
+        ],
+      },
+    }
+  }
   return { status: 404, raw: '<html>' }
 }
 
 async function dotnet(override) {
   const records = []
-  const fetch = async (url) => {
-    records.push(url)
-    const reply = override?.(url) ?? route(url)
+  const fetch = async (url, init) => {
+    records.push({ url, ...init })
+    const reply = override?.(url, init) ?? route(url, init)
     const status = reply.status ?? 200
     return { status, ok: status >= 200 && status < 300, text: async () => ('raw' in reply ? reply.raw : JSON.stringify(reply.data)) }
   }
@@ -40,14 +92,13 @@ test('dotnet mode is selected by VITE_BACKEND and disables the demo bar', async 
   assert.equal(USE_MOCK, false)
 })
 
-test('lists backend trees with member counts as read-only', async () => {
+test('lists backend trees with member counts', async () => {
   const { api } = await dotnet()
   const trees = plain(await api.listTrees())
   assert.equal(trees.length, 1)
   assert.equal(trees[0].name, 'Synthetic Family Test')
   assert.equal(trees[0].memberCount, 62)
-  assert.equal(trees[0].role, 'viewer')
-  assert.match(trees[0].createdAt, /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(trees[0].role, 'owner')
 })
 
 test('maps members with numeric enums to contract members', async () => {
@@ -55,7 +106,7 @@ test('maps members with numeric enums to contract members', async () => {
   const members = plain(await api.listMembers(TREE))
   assert.equal(members.length, 62)
   for (const m of members) {
-    assert.ok(['male', 'female'].includes(m.gender), `gender for ${m.id}`)
+    assert.ok(['male', 'female', 'unspecified'].includes(m.gender), `gender for ${m.id}`)
     assert.ok(m.firstName)
     assert.deepEqual(m.hiddenFields, [])
   }
@@ -72,6 +123,7 @@ test('graph includes every parent link and current marriage from the database', 
   assert.equal(graph.nodes.length, 62)
   assert.equal(graph.parentLinks.length, data.parentChild.length)
   assert.equal(graph.marriages.length, data.marriages.filter((m) => !m.dateDivorced).length)
+  assert.equal(graph.links.length, data.parentChild.length + data.marriages.filter((m) => !m.dateDivorced).length)
   const ids = new Set(graph.parentLinks.map((l) => l.id))
   assert.equal(ids.size, graph.parentLinks.length, 'synthetic link ids are unique')
   assert.ok(graph.parentLinks.every((l) => ['biological', 'adoptive'].includes(l.type)))
@@ -94,13 +146,54 @@ test('always signed in as the local developer', async () => {
   assert.equal((await api.me()).displayName, 'Local developer')
 })
 
-test('missing tree is a 404 and writes are a clear 501', async () => {
-  const { api } = await dotnet()
+test('missing tree is a 404 and member creation uses the tree-scoped API', async () => {
+  const { api, records } = await dotnet()
   await assert.rejects(api.getTree(999), (e) => e.status === 404)
-  await assert.rejects(api.createMember(TREE, { firstName: 'X' }), (e) => e.status === 501 && /read-only/.test(e.message))
+  const created = await api.createMember(TREE, { firstName: 'X', lastName: '', gender: 'unspecified' })
+  assert.equal(created.id, 999)
+  assert.ok(records.some((record) =>
+    record.url.endsWith(`/trees/${TREE}/members`) &&
+    record.method === 'POST' &&
+    JSON.parse(record.body).gender === 'Unspecified'))
 })
 
-test('HTML fallback from a wrong BACKEND_URL becomes a readable error', async () => {
+test('tree, member, and relationship writes use the documented tree routes', async () => {
+  const { api, records } = await dotnet()
+
+  const createdTree = await api.createTree({ name: 'New tree', description: 'Test', visibility: 'private' })
+  assert.equal(createdTree.id, 99)
+  await api.updateTree(TREE, { name: 'Renamed tree' })
+  await api.deleteTree(TREE)
+
+  const createdMember = await api.createMember(TREE, {
+    firstName: 'New',
+    lastName: 'Person',
+    gender: 'female',
+  })
+  await api.updateMember(TREE, createdMember.id, {
+    firstName: 'Updated',
+    lastName: 'Person',
+    gender: 'female',
+  })
+  await api.deleteMember(TREE, createdMember.id)
+
+  const parentLink = plain(await api.listParentLinks(TREE))[0]
+  await api.updateParentLink(TREE, parentLink.id, { type: 'adoptive' })
+  await api.removeParentLink(TREE, parentLink.id)
+  const marriage = plain(await api.listMarriages(TREE))[0]
+  await api.updateMarriage(TREE, marriage.id, { dateDivorced: '2000-01-01' })
+  await api.deleteMarriage(TREE, marriage.id)
+
+  assert.ok(records.some((record) => record.url.endsWith('/trees') && record.method === 'POST'))
+  assert.ok(records.some((record) => record.url.endsWith(`/trees/${TREE}`) && record.method === 'PUT'))
+  assert.ok(records.some((record) => record.url.endsWith(`/trees/${TREE}`) && record.method === 'DELETE'))
+  assert.ok(records.some((record) => record.url.endsWith(`/trees/${TREE}/members/${createdMember.id}`) && record.method === 'PUT'))
+  assert.ok(records.some((record) => record.url.endsWith(`/trees/${TREE}/members/${createdMember.id}`) && record.method === 'DELETE'))
+  assert.ok(records.some((record) => record.url.includes(`/trees/${TREE}/parent-links/`) && record.method === 'DELETE'))
+  assert.ok(records.some((record) => record.url.includes(`/trees/${TREE}/marriages/`) && record.method === 'DELETE'))
+})
+
+test('HTML fallback from a wrong API URL becomes a readable error', async () => {
   const { api } = await dotnet(() => ({ raw: '<!doctype html>' }))
-  await assert.rejects(api.listTrees(), (e) => e.status === 502 && /BACKEND_URL/.test(e.message))
+  await assert.rejects(api.listTrees(), (e) => e.status === 502 && /non-JSON/.test(e.message))
 })

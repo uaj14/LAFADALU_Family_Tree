@@ -1,5 +1,7 @@
 using LAFADALU.Services;
 using LAFADALU.Services.FamilyGraph;
+using LafadaluFamilyTree.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LafadaluFamilyTree.Controllers;
@@ -10,12 +12,15 @@ namespace LafadaluFamilyTree.Controllers;
 public sealed class FamilyGraphController : ControllerBase {
     private readonly FamilyRelationsDataLoader _dataLoader;
     private readonly FamilyGraphDataGenerator _graphGenerator;
+    private readonly FamilyTreeDbContext _context;
 
     public FamilyGraphController(
         FamilyRelationsDataLoader dataLoader,
-        FamilyGraphDataGenerator graphGenerator) {
+        FamilyGraphDataGenerator graphGenerator,
+        FamilyTreeDbContext context) {
         _dataLoader = dataLoader;
         _graphGenerator = graphGenerator;
+        _context = context;
     }
 
     [HttpGet("{treeId:long}/graph")]
@@ -25,14 +30,15 @@ public sealed class FamilyGraphController : ControllerBase {
         long treeId,
         [FromQuery] long? startingPersonId = null,
         CancellationToken cancellationToken = default) {
+        if (!await _context.FamilyTrees.AnyAsync(
+                tree => tree.Id == treeId,
+                cancellationToken)) {
+            return NotFound();
+        }
+
         var members = await _dataLoader.LoadFamilyTreeMembersAsync(
             treeId,
             cancellationToken);
-
-        if (members.Count == 0) {
-            return NotFound(
-                $"No active family members found in family tree {treeId}.");
-        }
 
         if (startingPersonId is not null &&
             members.All(m => m.Id != startingPersonId.Value)) {

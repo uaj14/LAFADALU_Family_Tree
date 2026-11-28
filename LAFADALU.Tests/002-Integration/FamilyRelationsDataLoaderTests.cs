@@ -32,8 +32,8 @@ public class FamilyRelationsDataLoaderTests {
     /// The application directory is located dynamically so that the test
     /// project can access the application's appsettings.json file.
     ///
-    /// Database configuration is loaded from appsettings.json and
-    /// environment variables.
+    /// Database configuration is loaded from appsettings.json, user
+    /// secrets, and environment variables.
     ///
     /// PostgreSQL enum mappings are registered for the gender and
     /// parent-child relationship types.
@@ -41,11 +41,7 @@ public class FamilyRelationsDataLoaderTests {
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(applicationDirectory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var configuration = TestDatabaseConfiguration.Build(applicationDirectory);
 
         var connectionString =
             configuration.GetConnectionString("DefaultConnection");
