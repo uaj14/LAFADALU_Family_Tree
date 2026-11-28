@@ -1,0 +1,215 @@
+using LafadaluFamilyTree.Controllers;
+using LafadaluFamilyTree.Data;
+using LafadaluFamilyTree.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace LAFADALU.Tests.ApiEditing;
+
+public sealed class ApiEditingIntegrationTests {
+    private const long TestTreeId = 2;
+
+    [Fact]
+    public async Task UpdateTree_ChangesAndRestoresTreeDetails() {
+        // Verify the tree update endpoint changes its name and description, then
+        // restore both original values through the same endpoint.
+        await using var context = await CreateDbContextAsync();
+        var tree = await context.FamilyTrees.SingleAsync(t => t.Id == TestTreeId);
+        var originalName = tree.Name;
+        var originalDescription = tree.Description;
+        var controller = new TreeDataController(context);
+        var editedName = $"{originalName} [edit integration test]";
+        const string editedDescription = "Temporary API edit test value";
+
+        try {
+            var result = await controller.UpdateTree(
+                TestTreeId,
+                new UpdateTreeRequest {
+                    Name = editedName,
+                    Description = editedDescription
+                },
+                CancellationToken.None);
+
+            var response = Assert.IsType<TreeResponse>(
+                Assert.IsType<OkObjectResult>(result.Result).Value);
+            Assert.Equal(editedName, response.Name);
+            Assert.Equal(editedDescription, response.Description);
+        }
+        finally {
+            var restored = await controller.UpdateTree(
+                TestTreeId,
+                new UpdateTreeRequest {
+                    Name = originalName,
+                    Description = originalDescription
+                },
+                CancellationToken.None);
+
+            Assert.IsType<OkObjectResult>(restored.Result);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateMember_ChangesAndRestoresMemberDetails() {
+        // Verify the member update endpoint changes the first active member's
+        // name while preserving the original member data for restoration.
+        await using var context = await CreateDbContextAsync();
+        var member = await context.FamilyMembers
+            .Where(m => m.FamilyTreeId == TestTreeId && !m.IsArchived)
+            .OrderBy(m => m.Id)
+            .FirstAsync();
+        var original = new UpdateTreeMemberRequest {
+            FirstName = member.FirstName,
+            LastName = member.LastName,
+            Gender = member.Gender,
+            BirthDate = member.BirthDate,
+            DeathDate = member.DeathDate,
+            PhotoUrl = member.PhotoUrl,
+            Biography = member.Biography
+        };
+        var edited = original with { FirstName = $"{original.FirstName} [edit]" };
+        var controller = new TreeDataController(context);
+
+        try {
+            var result = await controller.UpdateMember(
+                TestTreeId,
+                member.Id,
+                edited,
+                CancellationToken.None);
+
+            var response = Assert.IsType<TreeMemberResponse>(
+                Assert.IsType<OkObjectResult>(result.Result).Value);
+            Assert.Equal(edited.FirstName, response.FirstName);
+        }
+        finally {
+            var restored = await controller.UpdateMember(
+                TestTreeId,
+                member.Id,
+                original,
+                CancellationToken.None);
+
+            Assert.IsType<OkObjectResult>(restored.Result);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateParentLink_ChangesAndRestoresRelationshipType() {
+        // Switch an existing parent-child link between Biological and Adoptive,
+        // verify the response, and then restore its original relationship type.
+        await using var context = await CreateDbContextAsync();
+        var link = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+        var originalType = link.Type;
+        var editedType = originalType == ParentChildType.Biological
+            ? ParentChildType.Adoptive
+            : ParentChildType.Biological;
+        var controller = new TreeDataController(context);
+
+        try {
+            var result = await controller.UpdateParentLink(
+                TestTreeId,
+                link.ParentId,
+                link.ChildId,
+                new UpdateParentLinkRequest(editedType),
+                CancellationToken.None);
+
+            var response = Assert.IsType<ParentLinkResponse>(
+                Assert.IsType<OkObjectResult>(result.Result).Value);
+            Assert.Equal(editedType, response.Type);
+        }
+        finally {
+            var restored = await controller.UpdateParentLink(
+                TestTreeId,
+                link.ParentId,
+                link.ChildId,
+                new UpdateParentLinkRequest(originalType),
+                CancellationToken.None);
+
+            Assert.IsType<OkObjectResult>(restored.Result);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateMarriage_ChangesAndRestoresMarriageDates() {
+        // Set an existing marriage's dates to temporary values, verify both
+        // dates in the response, and restore the original dates afterward.
+        await using var context = await CreateDbContextAsync();
+        var marriage = await context.Marriages
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.Spouse1Id)
+            .ThenBy(candidate => candidate.Spouse2Id)
+            .FirstAsync();
+        var original = new UpdateMarriageRequest(
+            marriage.DateMarried,
+            marriage.DateDivorced);
+        var edited = new UpdateMarriageRequest(
+            new DateOnly(1900, 1, 1),
+            new DateOnly(1901, 1, 1));
+        var controller = new TreeDataController(context);
+
+        try {
+            var result = await controller.UpdateMarriage(
+                TestTreeId,
+                marriage.Spouse1Id,
+                marriage.Spouse2Id,
+                edited,
+                CancellationToken.None);
+
+            var response = Assert.IsType<MarriageResponse>(
+                Assert.IsType<OkObjectResult>(result.Result).Value);
+            Assert.Equal(edited.DateMarried, response.DateMarried);
+            Assert.Equal(edited.DateDivorced, response.DateDivorced);
+        }
+        finally {
+            var restored = await controller.UpdateMarriage(
+                TestTreeId,
+                marriage.Spouse1Id,
+                marriage.Spouse2Id,
+                original,
+                CancellationToken.None);
+
+            Assert.IsType<OkObjectResult>(restored.Result);
+        }
+    }
+
+    private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
+        var applicationDirectory = FindApplicationDirectory();
+        var configuration = new ConfigurationBuilder()
+            .SetBasePath(applicationDirectory)
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddEnvironmentVariables()
+            .Build();
+
+        var connectionString =
+            configuration.GetConnectionString("DefaultConnection");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var options = new DbContextOptionsBuilder<FamilyTreeDbContext>()
+            .UseNpgsql(
+                connectionString!,
+                npgsqlOptions => {
+                    npgsqlOptions.MapEnum<GenderEnum>("gender");
+                    npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+                    npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
+                })
+            .Options;
+
+        return new FamilyTreeDbContext(options);
+    }
+
+    private static string FindApplicationDirectory() {
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        while (current is not null) {
+            if (File.Exists(Path.Combine(current.FullName, "appsettings.json")))
+                return current.FullName;
+
+            current = current.Parent;
+        }
+
+        throw new DirectoryNotFoundException(
+            "Could not locate appsettings.json for API editing integration tests.");
+    }
+}

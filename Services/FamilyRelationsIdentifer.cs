@@ -126,6 +126,7 @@ namespace LAFADALU.Services {
             user.Visited = true;
             TEMP_TRAVERSED_LIST.Add(user);
 
+            // 1. Parent traversal
             var father = user.Parents
                 .Select(p => p.Parent)
                 .FirstOrDefault(p => p.Gender == GenderEnum.Male);
@@ -149,10 +150,32 @@ namespace LAFADALU.Services {
                     }
                 }
             }
+            // Checks case where only the father is available.
+            else if (father is not null && mother is null) {
+                if (!father.Visited) {
+                    father.Visited = true;
+                    
+                    if (lineage == 0 || lineage == RelationInLaw) {
+                        _Tree_Recurse(father, lineage + RelationFather);
+                    } else {
+                        _Tree_Recurse(father, lineage + RelationParent);
+                    }
+                }
+            }
+            // Checks case where only the mother is available.
+            else if (father is null && mother is not null) {
+                if (!mother.Visited) {
+                    mother.Visited = true;
 
-            // Checks case where only one parent is available.
-            // [To be implemented]
+                    if (lineage == 0 || lineage == RelationInLaw) {
+                        _Tree_Recurse(mother, lineage + RelationMother);
+                    } else {
+                        _Tree_Recurse(mother, lineage + RelationParent);
+                    }
+                }
+            }
 
+            // 2. Children traversal
             if (user.Children is not null) {
                 foreach (var childRelation in user.Children) {
                     var child = childRelation.Child;
@@ -164,6 +187,7 @@ namespace LAFADALU.Services {
                 }
             }
 
+            // 3. Spouse traversal
             var spouses = user.MarriageSpouse1s
                  .Select(m => m.Spouse2)
                  .Concat(user.MarriageSpouse2s.Select(m => m.Spouse1));
@@ -178,7 +202,6 @@ namespace LAFADALU.Services {
                 }
             }
         }
-
 
         public static string PrintRelationship(GenderEnum gender, int lineage) {
             int genderCode = (int)gender;
