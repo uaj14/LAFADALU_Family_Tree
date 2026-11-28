@@ -91,8 +91,8 @@ function treeData(members, parentRows, marriageRows) {
   const parentLinks = list(parentRows)
     .filter((link) => ids.has(link.parentId) && ids.has(link.childId))
     .sort((a, b) => a.parentId - b.parentId || a.childId - b.childId)
-    .map((link, index) => ({
-      id: index + 1,
+    .map((link) => ({
+      id: `${link.parentId}-${link.childId}`,
       parentId: link.parentId,
       childId: link.childId,
       type: linkType(link.type),
@@ -100,8 +100,8 @@ function treeData(members, parentRows, marriageRows) {
   const marriages = list(marriageRows)
     .filter((marriage) => ids.has(marriage.spouse1Id) && ids.has(marriage.spouse2Id))
     .sort((a, b) => a.spouse1Id - b.spouse1Id || a.spouse2Id - b.spouse2Id)
-    .map((marriage, index) => ({
-      id: index + 1,
+    .map((marriage) => ({
+      id: `${marriage.spouse1Id}-${marriage.spouse2Id}`,
       spouse1Id: marriage.spouse1Id,
       spouse2Id: marriage.spouse2Id,
       dateMarried: date(marriage.dateMarried),
@@ -171,18 +171,10 @@ function memberInput(input) {
   }
 }
 
-async function findParentLink(treeId, linkId) {
-  const links = (await loadTree(treeId)).parentLinks
-  const link = links.find((candidate) => candidate.id === linkId)
-  if (!link) throw new ApiError(404, 'Parent link not found in this tree.')
-  return link
-}
-
-async function findMarriage(treeId, marriageId) {
-  const marriages = (await loadTree(treeId)).marriages
-  const marriage = marriages.find((candidate) => candidate.id === marriageId)
-  if (!marriage) throw new ApiError(404, 'Marriage not found in this tree.')
-  return marriage
+function relationshipIds(id, label) {
+  const match = /^(\d+)-(\d+)$/.exec(String(id))
+  if (!match) throw new ApiError(404, `${label} not found in this tree.`)
+  return match.slice(1).map(Number)
 }
 
 export const dotnetApi = {
@@ -259,20 +251,20 @@ export const dotnetApi = {
       link.parentId === input.parentId && link.childId === input.childId)
   },
   updateParentLink: async (treeId, linkId, input) => {
-    const link = await findParentLink(treeId, linkId)
+    const [parentId, childId] = relationshipIds(linkId, 'Parent link')
     await sendJson(
       'PUT',
-      `/trees/${encodeURIComponent(treeId)}/parent-links/${link.parentId}/${link.childId}`,
+      `/trees/${encodeURIComponent(treeId)}/parent-links/${parentId}/${childId}`,
       { type: input.type === 'adoptive' ? 'Adoptive' : 'Biological' },
     )
     return (await loadTree(treeId)).parentLinks.find((candidate) =>
-      candidate.parentId === link.parentId && candidate.childId === link.childId)
+      candidate.parentId === parentId && candidate.childId === childId)
   },
   removeParentLink: async (treeId, linkId) => {
-    const link = await findParentLink(treeId, linkId)
+    const [parentId, childId] = relationshipIds(linkId, 'Parent link')
     return sendJson(
       'DELETE',
-      `/trees/${encodeURIComponent(treeId)}/parent-links/${link.parentId}/${link.childId}`,
+      `/trees/${encodeURIComponent(treeId)}/parent-links/${parentId}/${childId}`,
     )
   },
   addMarriage: async (treeId, input) => {
@@ -286,44 +278,55 @@ export const dotnetApi = {
       marriage.spouse1Id === input.spouse1Id && marriage.spouse2Id === input.spouse2Id)
   },
   updateMarriage: async (treeId, marriageId, input) => {
-    const marriage = await findMarriage(treeId, marriageId)
+    const [spouse1Id, spouse2Id] = relationshipIds(marriageId, 'Marriage')
+    const marriage = list(await getJson(`/trees/${encodeURIComponent(treeId)}/marriages`))
+      .find((candidate) => candidate.spouse1Id === spouse1Id && candidate.spouse2Id === spouse2Id)
+    if (!marriage) throw new ApiError(404, 'Marriage not found in this tree.')
     const updated = await sendJson(
       'PUT',
-      `/trees/${encodeURIComponent(treeId)}/marriages/${marriage.spouse1Id}/${marriage.spouse2Id}`,
+      `/trees/${encodeURIComponent(treeId)}/marriages/${spouse1Id}/${spouse2Id}`,
       {
         dateMarried: Object.hasOwn(input, 'dateMarried') ? input.dateMarried : marriage.dateMarried,
         dateDivorced: Object.hasOwn(input, 'dateDivorced') ? input.dateDivorced : marriage.dateDivorced,
       },
     )
-    return { ...marriage, ...updated }
+    return { id: marriageId, spouse1Id, spouse2Id, ...updated }
   },
   deleteMarriage: async (treeId, marriageId) => {
-    const marriage = await findMarriage(treeId, marriageId)
+    const [spouse1Id, spouse2Id] = relationshipIds(marriageId, 'Marriage')
     return sendJson(
       'DELETE',
-      `/trees/${encodeURIComponent(treeId)}/marriages/${marriage.spouse1Id}/${marriage.spouse2Id}`,
+      `/trees/${encodeURIComponent(treeId)}/marriages/${spouse1Id}/${spouse2Id}`,
     )
   },
 
   getGraph: async (treeId) => {
-    const [graph, { tree, people, parentLinks, marriages }] = await Promise.all([
-      getJson(`/trees/${encodeURIComponent(treeId)}/graph`),
-      loadTree(treeId),
+    const root = `/trees/${encodeURIComponent(treeId)}`
+    const [members, parentRows, marriageRows] = await Promise.all([
+      getJson(`${root}/members`),
+      getJson(`${root}/parent-links`),
+      getJson(`${root}/marriages`),
     ])
-    if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.links)) {
-      throw new ApiError(502, 'Backend returned an invalid D3 graph payload.')
-    }
-    const connectedNodeIds = new Set(graph.nodes.map((node) => node.id))
+    const { people, parentLinks, marriages } = treeData(members, parentRows, marriageRows)
     return {
-      treeId: tree.id,
-      nodes: people
-        .filter((person) => connectedNodeIds.has(person.id))
-        .map((person) => ({
-          ...person,
-          birthYear: year(person.birthDate),
-          deathYear: year(person.deathDate),
+      treeId,
+      nodes: people.map((person) => ({
+        ...person,
+        birthYear: year(person.birthDate),
+        deathYear: year(person.deathDate),
+      })),
+      links: [
+        ...parentLinks.map(({ parentId, childId, type }) => ({
+          source: parentId,
+          target: childId,
+          relationship: type === 'adoptive' ? 'Adoptive' : 'Biological',
         })),
-      links: graph.links,
+        ...marriages.filter((marriage) => !marriage.dateDivorced).map(({ spouse1Id, spouse2Id }) => ({
+          source: spouse1Id,
+          target: spouse2Id,
+          relationship: 'spouse',
+        })),
+      ],
       parentLinks,
       marriages: marriages
         .filter((marriage) => !marriage.dateDivorced)

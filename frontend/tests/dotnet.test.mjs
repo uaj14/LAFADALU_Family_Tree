@@ -117,7 +117,7 @@ test('maps members with numeric enums to contract members', async () => {
 })
 
 test('graph includes every parent link and current marriage from the database', async () => {
-  const { api } = await dotnet()
+  const { api, records } = await dotnet()
   const graph = plain(await api.getGraph(TREE))
   assert.equal(graph.treeId, TREE)
   assert.equal(graph.nodes.length, 62)
@@ -126,7 +126,14 @@ test('graph includes every parent link and current marriage from the database', 
   assert.equal(graph.links.length, data.parentChild.length + data.marriages.filter((m) => !m.dateDivorced).length)
   const ids = new Set(graph.parentLinks.map((l) => l.id))
   assert.equal(ids.size, graph.parentLinks.length, 'synthetic link ids are unique')
+  assert.ok(graph.parentLinks.every((link) => link.id === `${link.parentId}-${link.childId}`))
+  assert.ok(graph.marriages.every((marriage) => marriage.id === `${marriage.spouse1Id}-${marriage.spouse2Id}`))
   assert.ok(graph.parentLinks.every((l) => ['biological', 'adoptive'].includes(l.type)))
+  assert.deepEqual(records.map(({ url }) => url).sort(), [
+    `/api/trees/${TREE}/marriages`,
+    `/api/trees/${TREE}/members`,
+    `/api/trees/${TREE}/parent-links`,
+  ])
 })
 
 test('member links and relationship labels are derived from backend rows', async () => {
@@ -179,9 +186,14 @@ test('tree, member, and relationship writes use the documented tree routes', asy
 
   const parentLink = plain(await api.listParentLinks(TREE))[0]
   await api.updateParentLink(TREE, parentLink.id, { type: 'adoptive' })
+  const beforeRemove = records.length
   await api.removeParentLink(TREE, parentLink.id)
+  assert.deepEqual(records.slice(beforeRemove).map(({ method }) => method), ['DELETE'])
   const marriage = plain(await api.listMarriages(TREE))[0]
   await api.updateMarriage(TREE, marriage.id, { dateDivorced: '2000-01-01' })
+  const marriageUpdate = records.findLast((record) =>
+    record.method === 'PUT' && record.url.includes(`/trees/${TREE}/marriages/`))
+  assert.equal(JSON.parse(marriageUpdate.body).dateMarried, marriage.dateMarried)
   await api.deleteMarriage(TREE, marriage.id)
 
   assert.ok(records.some((record) => record.url.endsWith('/trees') && record.method === 'POST'))
