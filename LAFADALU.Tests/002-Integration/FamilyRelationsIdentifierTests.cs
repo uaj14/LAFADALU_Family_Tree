@@ -357,11 +357,7 @@ public class FamilyRelationsIdentifierTests {
 
         var directory = FindApplicationDirectory();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(directory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var configuration = TestDatabaseConfiguration.Build(directory);
 
         var connectionString =
             configuration.GetConnectionString("DefaultConnection");

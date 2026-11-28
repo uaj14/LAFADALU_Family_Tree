@@ -51,15 +51,11 @@ creating members with `"Unspecified"`.
 - `GET /api/trees/{treeId}/parent-links` lists directed parent-child links.
 - `POST /api/trees/{treeId}/parent-links` accepts `parentId`, `childId`, and
   `type`.
-- `PUT /api/trees/{treeId}/parent-links/{parentId}/{childId}` updates the
-  relationship `type`.
 - `DELETE /api/trees/{treeId}/parent-links/{parentId}/{childId}` deletes a
   composite-key parent-child link.
 - `GET /api/trees/{treeId}/marriages` lists marriages.
 - `POST /api/trees/{treeId}/marriages` accepts `spouse1Id`, `spouse2Id`, and
   optional `dateMarried` and `dateDivorced`.
-- `PUT /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` replaces the
-  marriage dates; send `null` to clear either date.
 - `DELETE /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` deletes a
   composite-key marriage.
 

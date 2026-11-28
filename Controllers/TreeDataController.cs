@@ -18,7 +18,8 @@ public sealed record TreeMemberResponse(
     DateOnly? DeathDate,
     bool? IsLiving,
     string? PhotoUrl,
-    string? Biography) {
+    string? Biography)
+{
     public static TreeMemberResponse From(FamilyMember member) =>
         new(
             member.Id,
@@ -66,7 +67,8 @@ public sealed record UpdateTreeRequest {
 }
 
 /// <summary>Fields used to create a member in a family tree.</summary>
-public sealed record CreateTreeMemberRequest {
+public sealed record CreateTreeMemberRequest
+{
     [Required, MaxLength(200)]
     public required string FirstName { get; init; }
 
@@ -86,7 +88,8 @@ public sealed record CreateTreeMemberRequest {
 }
 
 /// <summary>Fields used to update an existing family-tree member.</summary>
-public sealed record UpdateTreeMemberRequest {
+public sealed record UpdateTreeMemberRequest
+{
     [Required, MaxLength(200)]
     public required string FirstName { get; init; }
 
@@ -127,11 +130,6 @@ public sealed record MarriageResponse(
     DateOnly? DateMarried,
     DateOnly? DateDivorced);
 
-/// <summary>Fields used to update marriage dates.</summary>
-public sealed record UpdateMarriageRequest(
-    DateOnly? DateMarried,
-    DateOnly? DateDivorced);
-
 /// <summary>Fields used to create a marriage relationship.</summary>
 public sealed record CreateMarriageRequest(
     long Spouse1Id,
@@ -139,12 +137,19 @@ public sealed record CreateMarriageRequest(
     DateOnly? DateMarried,
     DateOnly? DateDivorced);
 
+/// <summary>Fields used to update an existing marriage relationship.</summary>
+public sealed record UpdateMarriageRequest(
+    DateOnly? DateMarried,
+    DateOnly? DateDivorced);
+
 [ApiController]
 [Route("api/trees/{treeId:long}")]
-public sealed class TreeDataController : ControllerBase {
+public sealed class TreeDataController : ControllerBase
+{
     private readonly FamilyTreeDbContext _context;
 
-    public TreeDataController(FamilyTreeDbContext context) {
+    public TreeDataController(FamilyTreeDbContext context)
+    {
         _context = context;
     }
 
@@ -272,7 +277,8 @@ public sealed class TreeDataController : ControllerBase {
     [ProducesResponseType(typeof(IReadOnlyList<TreeMemberResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<TreeMemberResponse>>> GetMembers(
         long treeId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var members = await _context.FamilyMembers
             .AsNoTracking()
             .Where(member => member.FamilyTreeId == treeId && !member.IsArchived)
@@ -288,7 +294,8 @@ public sealed class TreeDataController : ControllerBase {
     public async Task<ActionResult<TreeMemberResponse>> GetMember(
         long treeId,
         long memberId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var member = await _context.FamilyMembers
             .AsNoTracking()
             .Where(candidate =>
@@ -308,14 +315,17 @@ public sealed class TreeDataController : ControllerBase {
     public async Task<ActionResult<TreeMemberResponse>> CreateMember(
         long treeId,
         CreateTreeMemberRequest request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (!await _context.FamilyTrees.AnyAsync(
                 tree => tree.Id == treeId,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return NotFound();
         }
 
-        var member = new FamilyMember {
+        var member = new FamilyMember
+        {
             FamilyTreeId = treeId,
             FirstName = request.FirstName,
             LastName = request.LastName,
@@ -343,7 +353,8 @@ public sealed class TreeDataController : ControllerBase {
         long treeId,
         long memberId,
         UpdateTreeMemberRequest request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var member = await _context.FamilyMembers.SingleOrDefaultAsync(
             candidate =>
                 candidate.Id == memberId &&
@@ -372,7 +383,8 @@ public sealed class TreeDataController : ControllerBase {
     public async Task<IActionResult> DeleteMember(
         long treeId,
         long memberId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var member = await _context.FamilyMembers.SingleOrDefaultAsync(
             candidate =>
                 candidate.Id == memberId &&
@@ -405,7 +417,8 @@ public sealed class TreeDataController : ControllerBase {
     [ProducesResponseType(typeof(IReadOnlyList<ParentLinkResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ParentLinkResponse>>> GetParentLinks(
         long treeId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var links = await _context.ParentChildren
             .AsNoTracking()
             .Where(link =>
@@ -430,13 +443,15 @@ public sealed class TreeDataController : ControllerBase {
     public async Task<ActionResult<ParentLinkResponse>> CreateParentLink(
         long treeId,
         CreateParentLinkRequest request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (request.ParentId == request.ChildId ||
             !await HasActiveMembersAsync(
                 treeId,
                 request.ParentId,
                 request.ChildId,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return NotFound();
         }
 
@@ -444,11 +459,13 @@ public sealed class TreeDataController : ControllerBase {
                 link.FamilyTreeId == treeId &&
                 link.ParentId == request.ParentId &&
                 link.ChildId == request.ChildId,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return Conflict();
         }
 
-        var link = new ParentChild {
+        var link = new ParentChild
+        {
             FamilyTreeId = treeId,
             ParentId = request.ParentId,
             ChildId = request.ChildId,
@@ -475,12 +492,15 @@ public sealed class TreeDataController : ControllerBase {
         long parentId,
         long childId,
         UpdateParentLinkRequest request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var link = await _context.ParentChildren.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
                 candidate.ParentId == parentId &&
-                candidate.ChildId == childId,
+                candidate.ChildId == childId &&
+                !candidate.Parent.IsArchived &&
+                !candidate.Child.IsArchived,
             cancellationToken);
 
         if (link is null)
@@ -502,7 +522,8 @@ public sealed class TreeDataController : ControllerBase {
         long treeId,
         long parentId,
         long childId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var link = await _context.ParentChildren.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
@@ -522,7 +543,8 @@ public sealed class TreeDataController : ControllerBase {
     [ProducesResponseType(typeof(IReadOnlyList<MarriageResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<MarriageResponse>>> GetMarriages(
         long treeId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var marriages = await _context.Marriages
             .AsNoTracking()
             .Where(marriage =>
@@ -548,13 +570,15 @@ public sealed class TreeDataController : ControllerBase {
     public async Task<ActionResult<MarriageResponse>> CreateMarriage(
         long treeId,
         CreateMarriageRequest request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (request.Spouse1Id == request.Spouse2Id ||
             !await HasActiveMembersAsync(
                 treeId,
                 request.Spouse1Id,
                 request.Spouse2Id,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return NotFound();
         }
 
@@ -562,11 +586,13 @@ public sealed class TreeDataController : ControllerBase {
                 marriage.FamilyTreeId == treeId &&
                 marriage.Spouse1Id == request.Spouse1Id &&
                 marriage.Spouse2Id == request.Spouse2Id,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return Conflict();
         }
 
-        var marriage = new Marriage {
+        var marriage = new Marriage
+        {
             FamilyTreeId = treeId,
             Spouse1Id = request.Spouse1Id,
             Spouse2Id = request.Spouse2Id,
@@ -593,12 +619,15 @@ public sealed class TreeDataController : ControllerBase {
         long spouse1Id,
         long spouse2Id,
         UpdateMarriageRequest request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var marriage = await _context.Marriages.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
                 candidate.Spouse1Id == spouse1Id &&
-                candidate.Spouse2Id == spouse2Id,
+                candidate.Spouse2Id == spouse2Id &&
+                !candidate.Spouse1.IsArchived &&
+                !candidate.Spouse2.IsArchived,
             cancellationToken);
 
         if (marriage is null)
@@ -622,7 +651,8 @@ public sealed class TreeDataController : ControllerBase {
         long treeId,
         long spouse1Id,
         long spouse2Id,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var marriage = await _context.Marriages.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
@@ -642,7 +672,8 @@ public sealed class TreeDataController : ControllerBase {
         long treeId,
         long member1Id,
         long member2Id,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var memberCount = await _context.FamilyMembers.CountAsync(member =>
                 member.FamilyTreeId == treeId &&
                 !member.IsArchived &&

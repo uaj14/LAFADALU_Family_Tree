@@ -7,17 +7,20 @@ namespace LafadaluFamilyTree.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public sealed class ParentChildController : ControllerBase {
+public sealed class ParentChildController : ControllerBase
+{
     private readonly FamilyTreeDbContext _context;
 
-    public ParentChildController(FamilyTreeDbContext context) {
+    public ParentChildController(FamilyTreeDbContext context)
+    {
         _context = context;
     }
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ParentChild>>> GetParentChildren(
         [FromQuery] long? treeId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (treeId is null)
             return BadRequest("A treeId query parameter is required.");
 
@@ -34,7 +37,8 @@ public sealed class ParentChildController : ControllerBase {
     public async Task<ActionResult<ParentChild>> GetParentChild(
         long parentId,
         long childId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var link = await _context.ParentChildren
             .AsNoTracking()
             .SingleOrDefaultAsync(
@@ -53,7 +57,8 @@ public sealed class ParentChildController : ControllerBase {
         long parentId,
         long childId,
         ParentChild request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (parentId != request.ParentId || childId != request.ChildId)
             return BadRequest();
 
@@ -77,7 +82,8 @@ public sealed class ParentChildController : ControllerBase {
     [HttpPost]
     public async Task<ActionResult<ParentChild>> PostParentChild(
         ParentChild request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var activeMemberCount = await _context.FamilyMembers.CountAsync(member =>
                 member.FamilyTreeId == request.FamilyTreeId &&
                 !member.IsArchived &&
@@ -89,11 +95,13 @@ public sealed class ParentChildController : ControllerBase {
         if (await _context.ParentChildren.AnyAsync(link =>
                 link.ParentId == request.ParentId &&
                 link.ChildId == request.ChildId,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return Conflict();
         }
 
-        var linkToCreate = new ParentChild {
+        var linkToCreate = new ParentChild
+        {
             FamilyTreeId = request.FamilyTreeId,
             ParentId = request.ParentId,
             ChildId = request.ChildId,
@@ -104,7 +112,8 @@ public sealed class ParentChildController : ControllerBase {
 
         return CreatedAtAction(
             nameof(GetParentChild),
-            new {
+            new
+            {
                 parentId = linkToCreate.ParentId,
                 childId = linkToCreate.ChildId
             },
@@ -115,7 +124,8 @@ public sealed class ParentChildController : ControllerBase {
     public async Task<IActionResult> DeleteParentChild(
         long parentId,
         long childId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var link = await _context.ParentChildren.SingleOrDefaultAsync(
             candidate =>
                 candidate.ParentId == parentId &&
