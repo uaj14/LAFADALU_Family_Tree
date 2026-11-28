@@ -4,11 +4,6 @@ The tree-scoped API is the frontend-facing contract. IDs in paths and payloads
 are numeric database IDs. Enums are JSON strings, for example `"Female"` and
 `"Biological"`. Dates use ISO `yyyy-MM-dd` values.
 
-## Tree details
-
-- `GET /api/trees/{treeId}` returns the tree's ID, name, and description.
-- `PUT /api/trees/{treeId}` updates its name and description.
-
 ## Members
 
 - `GET /api/trees/{treeId}/members` returns active members in that tree.
@@ -20,8 +15,7 @@ are numeric database IDs. Enums are JSON strings, for example `"Female"` and
 
 Member request fields are `firstName`, `lastName`, `gender`, optional
 `birthDate`, `deathDate`, `photoUrl`, and `biography`. `familyTreeId` is taken
-from the route. `PUT` replaces these editable member fields; omitted optional
-values are cleared.
+from the route.
 
 ## Graph
 
@@ -37,15 +31,11 @@ values are cleared.
 - `GET /api/trees/{treeId}/parent-links` lists directed parent-child links.
 - `POST /api/trees/{treeId}/parent-links` accepts `parentId`, `childId`, and
   `type`.
-- `PUT /api/trees/{treeId}/parent-links/{parentId}/{childId}` updates the
-  relationship `type`.
 - `DELETE /api/trees/{treeId}/parent-links/{parentId}/{childId}` deletes a
   composite-key parent-child link.
 - `GET /api/trees/{treeId}/marriages` lists marriages.
 - `POST /api/trees/{treeId}/marriages` accepts `spouse1Id`, `spouse2Id`, and
   optional `dateMarried` and `dateDivorced`.
-- `PUT /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` replaces the
-  marriage dates; send `null` to clear either date.
 - `DELETE /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` deletes a
   composite-key marriage.
 

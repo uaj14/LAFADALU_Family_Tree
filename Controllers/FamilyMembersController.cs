@@ -7,17 +7,20 @@ namespace LafadaluFamilyTree.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public sealed class FamilyMembersController : ControllerBase {
+public sealed class FamilyMembersController : ControllerBase
+{
     private readonly FamilyTreeDbContext _context;
 
-    public FamilyMembersController(FamilyTreeDbContext context) {
+    public FamilyMembersController(FamilyTreeDbContext context)
+    {
         _context = context;
     }
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<TreeMemberResponse>>> GetFamilyMembers(
         [FromQuery] long? treeId,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (treeId is null)
             return BadRequest("A treeId query parameter is required.");
 
@@ -34,7 +37,8 @@ public sealed class FamilyMembersController : ControllerBase {
     [HttpGet("{id:long}")]
     public async Task<ActionResult<TreeMemberResponse>> GetFamilyMember(
         long id,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var member = await _context.FamilyMembers
             .AsNoTracking()
             .SingleOrDefaultAsync(
@@ -50,7 +54,8 @@ public sealed class FamilyMembersController : ControllerBase {
     public async Task<IActionResult> PutFamilyMember(
         long id,
         FamilyMember request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (id != request.Id)
             return BadRequest();
 
@@ -76,17 +81,20 @@ public sealed class FamilyMembersController : ControllerBase {
     [HttpPost]
     public async Task<ActionResult<TreeMemberResponse>> PostFamilyMember(
         FamilyMember request,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         if (request.Id != 0)
             return BadRequest("A new family member must not specify an id.");
 
         if (!await _context.FamilyTrees.AnyAsync(
                 tree => tree.Id == request.FamilyTreeId,
-                cancellationToken)) {
+                cancellationToken))
+        {
             return NotFound("The family tree does not exist.");
         }
 
-        var member = new FamilyMember {
+        var member = new FamilyMember
+        {
             FamilyTreeId = request.FamilyTreeId,
             FirstName = request.FirstName,
             LastName = request.LastName,
@@ -109,7 +117,8 @@ public sealed class FamilyMembersController : ControllerBase {
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> DeleteFamilyMember(
         long id,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken)
+    {
         var member = await _context.FamilyMembers.SingleOrDefaultAsync(
             candidate => candidate.Id == id,
             cancellationToken);
