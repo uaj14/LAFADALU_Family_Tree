@@ -29,6 +29,9 @@ namespace LAFADALU.Services.FamilyGraph {
                     DeathDate = m.DeathVisibility == MemberVisibility.AllMembers
                         ? m.DeathDate
                         : null,
+                    IsLiving = m.DeathVisibility == MemberVisibility.AllMembers
+                        ? m.DeathDate is null
+                        : null,
                     FamilyTreeId = m.FamilyTreeId
                 }).ToList();
 

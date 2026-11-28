@@ -11,6 +11,59 @@ public sealed class ApiEditingIntegrationTests {
     private const long TestTreeId = 2;
 
     [Fact]
+    public async Task TreeEndpoints_CreateReadUpdateAndDeleteTree() {
+        await using var context = await CreateDbContextAsync();
+        var creatorId = await context.Users
+            .OrderBy(user => user.Id)
+            .Select(user => user.Id)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+        long? createdTreeId = null;
+
+        try {
+            var createResult = await controller.CreateTree(
+                new CreateTreeRequest {
+                    CreatedBy = creatorId,
+                    Name = "API tree CRUD integration test",
+                    Description = "Temporary tree used to verify tree CRUD endpoints"
+                },
+                CancellationToken.None);
+            var created = Assert.IsType<TreeResponse>(
+                Assert.IsType<CreatedResult>(createResult.Result).Value);
+            createdTreeId = created.Id;
+
+            var readResult = await controller.GetTree(
+                created.Id,
+                CancellationToken.None);
+            Assert.Equal(created, Assert.IsType<OkObjectResult>(readResult.Result).Value);
+
+            var updateResult = await controller.UpdateTree(
+                created.Id,
+                new UpdateTreeRequest {
+                    Name = "Updated API tree CRUD integration test",
+                    Description = "Updated temporary tree"
+                },
+                CancellationToken.None);
+            var updated = Assert.IsType<TreeResponse>(
+                Assert.IsType<OkObjectResult>(updateResult.Result).Value);
+            Assert.Equal("Updated API tree CRUD integration test", updated.Name);
+
+            var listResult = await controller.GetTrees(CancellationToken.None);
+            Assert.Contains(
+                Assert.IsType<OkObjectResult>(listResult.Result).Value as IReadOnlyList<TreeResponse> ?? [],
+                tree => tree.Id == created.Id);
+        }
+        finally {
+            if (createdTreeId is not null) {
+                var deleteResult = await controller.DeleteTree(
+                    createdTreeId.Value,
+                    CancellationToken.None);
+                Assert.IsType<NoContentResult>(deleteResult);
+            }
+        }
+    }
+
+    [Fact]
     public async Task UpdateTree_ChangesAndRestoresTreeDetails() {
         // Verify the tree update endpoint changes its name and description, then
         // restore both original values through the same endpoint.

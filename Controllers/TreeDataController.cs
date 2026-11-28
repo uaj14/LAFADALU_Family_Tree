@@ -16,6 +16,7 @@ public sealed record TreeMemberResponse(
     GenderEnum Gender,
     DateOnly? BirthDate,
     DateOnly? DeathDate,
+    bool? IsLiving,
     string? PhotoUrl,
     string? Biography) {
     public static TreeMemberResponse From(FamilyMember member) =>
@@ -31,6 +32,9 @@ public sealed record TreeMemberResponse(
             member.DeathVisibility == MemberVisibility.AllMembers
                 ? member.DeathDate
                 : null,
+            member.DeathVisibility == MemberVisibility.AllMembers
+                ? member.DeathDate is null
+                : null,
             member.PhotoVisibility == MemberVisibility.AllMembers
                 ? member.PhotoUrl
                 : null,
@@ -41,6 +45,17 @@ public sealed record TreeMemberResponse(
 
 /// <summary>Family tree details returned by the tree-scoped API.</summary>
 public sealed record TreeResponse(long Id, string Name, string? Description);
+
+/// <summary>Fields used to create a family tree.</summary>
+public sealed record CreateTreeRequest {
+    [Range(1, long.MaxValue)]
+    public long CreatedBy { get; init; }
+
+    [Required, MaxLength(200)]
+    public required string Name { get; init; }
+
+    public string? Description { get; init; }
+}
 
 /// <summary>Fields used to update editable family tree details.</summary>
 public sealed record UpdateTreeRequest {
@@ -133,6 +148,48 @@ public sealed class TreeDataController : ControllerBase {
         _context = context;
     }
 
+    [HttpGet("/api/trees")]
+    [ProducesResponseType(typeof(IReadOnlyList<TreeResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TreeResponse>>> GetTrees(
+        CancellationToken cancellationToken) {
+        var trees = await _context.FamilyTrees
+            .AsNoTracking()
+            .OrderBy(tree => tree.Id)
+            .Select(tree => new TreeResponse(
+                tree.Id,
+                tree.Name,
+                tree.Description))
+            .ToListAsync(cancellationToken);
+
+        return Ok(trees);
+    }
+
+    [HttpPost("/api/trees")]
+    [ProducesResponseType(typeof(TreeResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TreeResponse>> CreateTree(
+        CreateTreeRequest request,
+        CancellationToken cancellationToken) {
+        var creator = await _context.Users.SingleOrDefaultAsync(
+            user => user.Id == request.CreatedBy,
+            cancellationToken);
+
+        if (creator is null)
+            return NotFound();
+
+        var tree = new FamilyTree {
+            CreatedBy = creator.Id,
+            Name = request.Name,
+            Description = request.Description
+        };
+
+        _context.FamilyTrees.Add(tree);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var response = new TreeResponse(tree.Id, tree.Name, tree.Description);
+        return Created($"/api/trees/{tree.Id}", response);
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(TreeResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -170,6 +227,45 @@ public sealed class TreeDataController : ControllerBase {
         await _context.SaveChangesAsync(cancellationToken);
 
         return Ok(new TreeResponse(tree.Id, tree.Name, tree.Description));
+    }
+
+    [HttpDelete]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteTree(
+        long treeId,
+        CancellationToken cancellationToken) {
+        var tree = await _context.FamilyTrees
+            .Include(candidate => candidate.Users)
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == treeId,
+                cancellationToken);
+
+        if (tree is null)
+            return NotFound();
+
+        var members = await _context.FamilyMembers
+            .Where(member => member.FamilyTreeId == treeId)
+            .ToListAsync(cancellationToken);
+        var parentLinks = await _context.ParentChildren
+            .Where(link => link.FamilyTreeId == treeId)
+            .ToListAsync(cancellationToken);
+        var marriages = await _context.Marriages
+            .Where(marriage => marriage.FamilyTreeId == treeId)
+            .ToListAsync(cancellationToken);
+        var invitations = await _context.Invitations
+            .Where(invitation => invitation.TreeId == treeId)
+            .ToListAsync(cancellationToken);
+
+        _context.ParentChildren.RemoveRange(parentLinks);
+        _context.Marriages.RemoveRange(marriages);
+        _context.Invitations.RemoveRange(invitations);
+        _context.FamilyMembers.RemoveRange(members);
+        tree.Users.Clear();
+        _context.FamilyTrees.Remove(tree);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
     }
 
     [HttpGet("members")]

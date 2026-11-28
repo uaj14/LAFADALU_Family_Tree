@@ -25,7 +25,8 @@ SET row_security = off;
 
 CREATE TYPE public.gender AS ENUM (
     'male',
-    'female'
+    'female',
+    'unspecified'
 );
 
 
@@ -832,4 +833,3 @@ ALTER TABLE ONLY public.user_family_tree
 --
 
 \unrestrict 8RZEp1VKXyo8o8ICTqHrk1VDLcOF0wcYEuxgqM5QtxeySm7Ua8vCKmrGtSGWgRj
-

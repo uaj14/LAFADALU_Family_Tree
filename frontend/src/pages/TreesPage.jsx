@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, fieldError } from '../api'
+import { api, fieldError, USE_DOTNET } from '../api'
 import { useApi, useAction } from '../hooks/useApi'
 import { Empty, ErrorState, FormError } from '../components/States'
 import Field from '../components/Field'
@@ -79,7 +79,7 @@ function CreateTreeModal({ onClose }) {
         <Field label="Description (optional)">
           {(p) => <textarea {...p} className="input" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
         </Field>
-        <fieldset className="field">
+        {!USE_DOTNET && <fieldset className="field">
           <legend className="label">Who can see it</legend>
           <div className="segmented">
             <label>
@@ -91,8 +91,8 @@ function CreateTreeModal({ onClose }) {
               Anyone with the link
             </label>
           </div>
-        </fieldset>
-        {form.visibility === 'link' && <p className="hint">Link visitors can see names, gender, and family connections. Personal details stay restricted to members.</p>}
+        </fieldset>}
+        {!USE_DOTNET && form.visibility === 'link' && <p className="hint">Link visitors can see names, gender, and family connections. Personal details stay restricted to members.</p>}
         <div className="form-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={pending}>{pending ? 'Creating…' : 'Create tree'}</button>

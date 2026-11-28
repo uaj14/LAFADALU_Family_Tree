@@ -1,95 +1,124 @@
-// Read-only adapter for the ASP.NET backend on the feature-tree branch.
-// That backend exposes plain table endpoints (/api/FamilyTrees, /api/FamilyMembers,
-// /api/ParentChild, /api/Marriages) rather than the CONTRACT.md routes, and has no
-// authentication yet. This adapter reads those tables and reshapes them into the
-// contract shapes the pages already use. Writes are reported as not yet supported.
-// Delete this file once the backend implements CONTRACT.md and use http.js instead.
+// Development adapter for the tree-scoped ASP.NET API. Authentication and
+// authorization are not configured in that backend yet.
 import { ApiError } from './errors'
 import { buildIndex, relationshipBetween, relationshipsFrom } from './mock/relationships'
 
 const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
-const ROLE = 'viewer'
+const ROLE = 'owner'
 const DEFAULT_VISIBILITY = { birth: 'members', death: 'members', photo: 'members', biography: 'contributors' }
-const LOCAL_USER = { id: 1, email: 'local@lafadalu.dev', displayName: 'Local developer' }
+const LOCAL_USER = {
+  id: Number(import.meta.env.VITE_BACKEND_USER_ID || 1),
+  email: 'local@lafadalu.dev',
+  displayName: 'Local developer',
+}
 
-async function getJson(path, notFoundMessage) {
+async function request(method, path, body, notFoundMessage) {
   let response
   let raw
   try {
-    response = await fetch(`${BASE}${path}`, { headers: { Accept: 'application/json' }, credentials: 'include' })
+    response = await fetch(`${BASE}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      credentials: 'include',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    if (response.status === 204) return null
     raw = await response.text()
   } catch {
     throw new ApiError(0, 'Can’t reach the backend. Is the ASP.NET app running?')
   }
-  if (response.status === 404) throw new ApiError(404, notFoundMessage || 'Not found.')
-  if (!response.ok) throw new ApiError(response.status, `Backend request failed (${response.status}) for ${path}.`)
+
+  let data
   try {
-    return JSON.parse(raw)
+    data = raw ? JSON.parse(raw) : null
   } catch {
-    throw new ApiError(502, `Backend returned non-JSON for ${path}. Check BACKEND_URL and that the API route exists.`)
+    if (response.ok) throw new ApiError(502, `Backend returned non-JSON for ${path}.`)
   }
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      response.status === 404
+        ? notFoundMessage || 'Not found.'
+        : data?.detail || data?.title || data?.message || `Backend request failed (${response.status}) for ${path}.`,
+    )
+  }
+  return data
 }
 
+const getJson = (path, notFoundMessage) => request('GET', path, undefined, notFoundMessage)
+const sendJson = (method, path, body) => request(method, path, body)
 const list = (value) => (Array.isArray(value) ? value : [])
 const date = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null)
 const year = (value) => (value ? Number(value.slice(0, 4)) : null)
 
-// System.Text.Json sends enums as numbers unless a string converter is registered; accept both.
 function gender(value) {
-  const v = typeof value === 'string' ? value.toLowerCase() : value
-  if (v === 1 || v === 'male') return 'male'
-  if (v === 2 || v === 'female') return 'female'
+  const normalized = String(value).toLowerCase()
+  if (normalized === 'male' || value === 1) return 'male'
+  if (normalized === 'female' || value === 2) return 'female'
   return 'unspecified'
 }
+
 function linkType(value) {
-  const v = typeof value === 'string' ? value.toLowerCase() : value
-  return v === 1 || v === 'adoptive' ? 'adoptive' : 'biological'
+  return String(value).toLowerCase() === 'adoptive' || value === 1 ? 'adoptive' : 'biological'
 }
 
-function shapeMember(m) {
-  const birthDate = date(m.birthDate)
-  const deathDate = date(m.deathDate)
+function shapeMember(member) {
+  const birthDate = date(member.birthDate)
+  const deathDate = date(member.deathDate)
   return {
-    id: m.id,
-    firstName: m.firstName || '',
-    lastName: m.lastName || '',
-    gender: gender(m.gender),
+    id: member.id,
+    firstName: member.firstName || '',
+    lastName: member.lastName || '',
+    gender: gender(member.gender),
     birthDate,
     deathDate,
     birthPlace: '',
-    photoUrl: m.photoUrl || '',
-    biography: m.biography || '',
-    isLiving: !deathDate,
+    photoUrl: member.photoUrl || '',
+    biography: member.biography || '',
+    isLiving: member.isLiving ?? null,
     fieldVisibility: { ...DEFAULT_VISIBILITY },
     fieldVisibilityOverrides: {},
     hiddenFields: [],
   }
 }
 
-// The backend keys links and marriages by composite keys, so give each a stable
-// synthetic id (position in a sorted list) for the UI's list rendering.
-function treeData(treeId, members, parentRows, marriageRows) {
-  const people = list(members).filter((m) => m.familyTreeId === treeId && !m.isArchived).map(shapeMember)
-  const ids = new Set(people.map((p) => p.id))
+function treeData(members, parentRows, marriageRows) {
+  const people = list(members).map(shapeMember)
+  const ids = new Set(people.map((person) => person.id))
   const parentLinks = list(parentRows)
-    .filter((l) => l.familyTreeId === treeId && ids.has(l.parentId) && ids.has(l.childId))
+    .filter((link) => ids.has(link.parentId) && ids.has(link.childId))
     .sort((a, b) => a.parentId - b.parentId || a.childId - b.childId)
-    .map((l, i) => ({ id: i + 1, parentId: l.parentId, childId: l.childId, type: linkType(l.type) }))
+    .map((link, index) => ({
+      id: index + 1,
+      parentId: link.parentId,
+      childId: link.childId,
+      type: linkType(link.type),
+    }))
   const marriages = list(marriageRows)
-    .filter((m) => m.familyTreeId === treeId && ids.has(m.spouse1Id) && ids.has(m.spouse2Id))
+    .filter((marriage) => ids.has(marriage.spouse1Id) && ids.has(marriage.spouse2Id))
     .sort((a, b) => a.spouse1Id - b.spouse1Id || a.spouse2Id - b.spouse2Id)
-    .map((m, i) => ({ id: i + 1, spouse1Id: m.spouse1Id, spouse2Id: m.spouse2Id, dateMarried: date(m.dateMarried), dateDivorced: date(m.dateDivorced) }))
+    .map((marriage, index) => ({
+      id: index + 1,
+      spouse1Id: marriage.spouse1Id,
+      spouse2Id: marriage.spouse2Id,
+      dateMarried: date(marriage.dateMarried),
+      dateDivorced: date(marriage.dateDivorced),
+    }))
   return { people, parentLinks, marriages }
 }
 
 async function loadTree(treeId) {
-  const [tree, members, parentRows, marriageRows] = await Promise.all([
-    getJson(`/FamilyTrees/${encodeURIComponent(treeId)}`, 'This tree does not exist.'),
-    getJson('/FamilyMembers'),
-    getJson('/ParentChild'),
-    getJson('/Marriages'),
+  const root = `/trees/${encodeURIComponent(treeId)}`
+  const [tree, members, parentLinks, marriages] = await Promise.all([
+    getJson(root, 'This tree does not exist.'),
+    getJson(`${root}/members`),
+    getJson(`${root}/parent-links`),
+    getJson(`${root}/marriages`),
   ])
-  return { tree, ...treeData(tree.id, members, parentRows, marriageRows) }
+  return { tree, ...treeData(members, parentLinks, marriages) }
 }
 
 function shapeTree(tree, people) {
@@ -109,51 +138,199 @@ function shapeTree(tree, people) {
 }
 
 function requirePerson(people, id) {
-  const person = people.find((p) => p.id === id)
+  const person = people.find((candidate) => candidate.id === id)
   if (!person) throw new ApiError(404, 'This person is not in the tree.')
   return person
 }
 
-const unsupported = () => {
-  throw new ApiError(501, 'Editing isn’t connected to the database backend yet. This view is read-only.')
+function assertSupportedTreeInput(input) {
+  if (input.visibility && input.visibility !== 'private') {
+    throw new ApiError(501, 'Link-visible trees are not part of the current backend API contract.')
+  }
+  const unsupported = Object.keys(input).filter((key) => !['name', 'description', 'visibility'].includes(key))
+  if (unsupported.length) {
+    throw new ApiError(501, `Tree fields ${unsupported.join(', ')} are not part of the current backend API contract.`)
+  }
+}
+
+function memberInput(input) {
+  if (input.birthPlace) {
+    throw new ApiError(501, 'Birth place is not part of the current backend API contract.')
+  }
+  if (input.fieldVisibility && Object.keys(input.fieldVisibility).length) {
+    throw new ApiError(501, 'Per-member visibility editing is not part of the current backend API contract.')
+  }
+  return {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    gender: input.gender === 'male' ? 'Male' : input.gender === 'female' ? 'Female' : 'Unspecified',
+    birthDate: input.birthDate || null,
+    deathDate: input.deathDate || null,
+    photoUrl: input.photoUrl || null,
+    biography: input.biography || null,
+  }
+}
+
+async function findParentLink(treeId, linkId) {
+  const links = (await loadTree(treeId)).parentLinks
+  const link = links.find((candidate) => candidate.id === linkId)
+  if (!link) throw new ApiError(404, 'Parent link not found in this tree.')
+  return link
+}
+
+async function findMarriage(treeId, marriageId) {
+  const marriages = (await loadTree(treeId)).marriages
+  const marriage = marriages.find((candidate) => candidate.id === marriageId)
+  if (!marriage) throw new ApiError(404, 'Marriage not found in this tree.')
+  return marriage
 }
 
 export const dotnetApi = {
-  // The backend has no accounts yet, so a fixed local user is always signed in.
+  // The backend has no accounts yet; this fixed identity is only for local development.
   login: async () => ({ token: null, user: LOCAL_USER }),
   register: async () => ({ token: null, user: LOCAL_USER }),
   logout: async () => null,
   me: async () => LOCAL_USER,
 
   listTrees: async () => {
-    const [trees, members] = await Promise.all([getJson('/FamilyTrees'), getJson('/FamilyMembers')])
-    return list(trees).map((t) => shapeTree(t, treeData(t.id, members, [], []).people))
+    const trees = list(await getJson('/trees'))
+    return Promise.all(trees.map(async (tree) => {
+      const members = await getJson(`/trees/${encodeURIComponent(tree.id)}/members`)
+      return shapeTree(tree, list(members).map(shapeMember))
+    }))
+  },
+  createTree: async (input) => {
+    assertSupportedTreeInput(input)
+    const tree = await sendJson('POST', '/trees', {
+      createdBy: LOCAL_USER.id,
+      name: input.name,
+      description: input.description || null,
+    })
+    return shapeTree(tree, [])
   },
   getTree: async (treeId) => {
     const { tree, people } = await loadTree(treeId)
     return shapeTree(tree, people)
   },
+  updateTree: async (treeId, input) => {
+    assertSupportedTreeInput(input)
+    const { tree } = await loadTree(treeId)
+    const updated = await sendJson('PUT', `/trees/${encodeURIComponent(treeId)}`, {
+      name: input.name ?? tree.name,
+      description: Object.hasOwn(input, 'description') ? input.description : tree.description,
+    })
+    const members = await getJson(`/trees/${encodeURIComponent(treeId)}/members`)
+    return shapeTree(updated, list(members).map(shapeMember))
+  },
+  deleteTree: (treeId) => sendJson('DELETE', `/trees/${encodeURIComponent(treeId)}`),
+
   listMembers: async (treeId) => (await loadTree(treeId)).people,
   getMember: async (treeId, memberId) => requirePerson((await loadTree(treeId)).people, memberId),
+  createMember: async (treeId, input) =>
+    shapeMember(await sendJson('POST', `/trees/${encodeURIComponent(treeId)}/members`, memberInput(input))),
+  updateMember: async (treeId, memberId, input) =>
+    shapeMember(await sendJson(
+      'PUT',
+      `/trees/${encodeURIComponent(treeId)}/members/${encodeURIComponent(memberId)}`,
+      memberInput(input),
+    )),
+  deleteMember: (treeId, memberId) =>
+    sendJson('DELETE', `/trees/${encodeURIComponent(treeId)}/members/${encodeURIComponent(memberId)}`),
   getMemberLinks: async (treeId, memberId) => {
     const { people, parentLinks, marriages } = await loadTree(treeId)
     requirePerson(people, memberId)
     return {
-      parents: parentLinks.filter((l) => l.childId === memberId),
-      children: parentLinks.filter((l) => l.parentId === memberId),
-      spouses: marriages.filter((m) => m.spouse1Id === memberId || m.spouse2Id === memberId),
+      parents: parentLinks.filter((link) => link.childId === memberId),
+      children: parentLinks.filter((link) => link.parentId === memberId),
+      spouses: marriages.filter((marriage) =>
+        marriage.spouse1Id === memberId || marriage.spouse2Id === memberId),
     }
   },
+  listParentLinks: async (treeId) => (await loadTree(treeId)).parentLinks,
+  listMarriages: async (treeId) => (await loadTree(treeId)).marriages,
+
+  addParentLink: async (treeId, input) => {
+    await sendJson('POST', `/trees/${encodeURIComponent(treeId)}/parent-links`, {
+      parentId: input.parentId,
+      childId: input.childId,
+      type: input.type === 'adoptive' ? 'Adoptive' : 'Biological',
+    })
+    return (await loadTree(treeId)).parentLinks.find((link) =>
+      link.parentId === input.parentId && link.childId === input.childId)
+  },
+  updateParentLink: async (treeId, linkId, input) => {
+    const link = await findParentLink(treeId, linkId)
+    await sendJson(
+      'PUT',
+      `/trees/${encodeURIComponent(treeId)}/parent-links/${link.parentId}/${link.childId}`,
+      { type: input.type === 'adoptive' ? 'Adoptive' : 'Biological' },
+    )
+    return (await loadTree(treeId)).parentLinks.find((candidate) =>
+      candidate.parentId === link.parentId && candidate.childId === link.childId)
+  },
+  removeParentLink: async (treeId, linkId) => {
+    const link = await findParentLink(treeId, linkId)
+    return sendJson(
+      'DELETE',
+      `/trees/${encodeURIComponent(treeId)}/parent-links/${link.parentId}/${link.childId}`,
+    )
+  },
+  addMarriage: async (treeId, input) => {
+    await sendJson('POST', `/trees/${encodeURIComponent(treeId)}/marriages`, {
+      spouse1Id: input.spouse1Id,
+      spouse2Id: input.spouse2Id,
+      dateMarried: input.dateMarried || null,
+      dateDivorced: input.dateDivorced || null,
+    })
+    return (await loadTree(treeId)).marriages.find((marriage) =>
+      marriage.spouse1Id === input.spouse1Id && marriage.spouse2Id === input.spouse2Id)
+  },
+  updateMarriage: async (treeId, marriageId, input) => {
+    const marriage = await findMarriage(treeId, marriageId)
+    const updated = await sendJson(
+      'PUT',
+      `/trees/${encodeURIComponent(treeId)}/marriages/${marriage.spouse1Id}/${marriage.spouse2Id}`,
+      {
+        dateMarried: Object.hasOwn(input, 'dateMarried') ? input.dateMarried : marriage.dateMarried,
+        dateDivorced: Object.hasOwn(input, 'dateDivorced') ? input.dateDivorced : marriage.dateDivorced,
+      },
+    )
+    return { ...marriage, ...updated }
+  },
+  deleteMarriage: async (treeId, marriageId) => {
+    const marriage = await findMarriage(treeId, marriageId)
+    return sendJson(
+      'DELETE',
+      `/trees/${encodeURIComponent(treeId)}/marriages/${marriage.spouse1Id}/${marriage.spouse2Id}`,
+    )
+  },
+
   getGraph: async (treeId) => {
-    const { tree, people, parentLinks, marriages } = await loadTree(treeId)
+    const [graph, { tree, people, parentLinks, marriages }] = await Promise.all([
+      getJson(`/trees/${encodeURIComponent(treeId)}/graph`),
+      loadTree(treeId),
+    ])
+    if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.links)) {
+      throw new ApiError(502, 'Backend returned an invalid D3 graph payload.')
+    }
+    const connectedNodeIds = new Set(graph.nodes.map((node) => node.id))
     return {
       treeId: tree.id,
-      nodes: people.map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, gender: p.gender, birthYear: year(p.birthDate), deathYear: year(p.deathDate), isLiving: p.isLiving })),
+      nodes: people
+        .filter((person) => connectedNodeIds.has(person.id))
+        .map((person) => ({
+          ...person,
+          birthYear: year(person.birthDate),
+          deathYear: year(person.deathDate),
+        })),
+      links: graph.links,
       parentLinks,
-      marriages: marriages.filter((m) => !m.dateDivorced).map(({ id, spouse1Id, spouse2Id }) => ({ id, spouse1Id, spouse2Id })),
+      marriages: marriages
+        .filter((marriage) => !marriage.dateDivorced)
+        .map(({ id, spouse1Id, spouse2Id }) => ({ id, spouse1Id, spouse2Id })),
     }
   },
-  // Relationship labels are computed in the browser until the backend exposes them.
+
   getRelationships: async (treeId, memberId) => {
     const { people, parentLinks, marriages } = await loadTree(treeId)
     requirePerson(people, memberId)
@@ -165,23 +342,19 @@ export const dotnetApi = {
     requirePerson(people, to)
     return relationshipBetween(buildIndex(people, parentLinks, marriages), from, to)
   },
-  listAccess: async () => [{ userId: LOCAL_USER.id, displayName: LOCAL_USER.displayName, email: LOCAL_USER.email, role: ROLE, memberId: null }],
-  listInvitations: async () => [],
 
-  createTree: unsupported,
-  updateTree: unsupported,
-  deleteTree: unsupported,
-  createMember: unsupported,
-  updateMember: unsupported,
-  deleteMember: unsupported,
-  addParentLink: unsupported,
-  removeParentLink: unsupported,
-  addMarriage: unsupported,
-  updateMarriage: unsupported,
-  createInvitation: unsupported,
-  revokeInvitation: unsupported,
-  getInvitation: unsupported,
-  acceptInvitation: unsupported,
-  updateAccess: unsupported,
-  removeAccess: unsupported,
+  listAccess: async () => [{
+    userId: LOCAL_USER.id,
+    displayName: LOCAL_USER.displayName,
+    email: LOCAL_USER.email,
+    role: ROLE,
+    memberId: null,
+  }],
+  listInvitations: async () => [],
+  createInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
+  revokeInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
+  getInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
+  acceptInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
+  updateAccess: async () => { throw new ApiError(501, 'Tree access management is not part of the current backend API contract.') },
+  removeAccess: async () => { throw new ApiError(501, 'Tree access management is not part of the current backend API contract.') },
 }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api } from '../api'
+import { api, USE_DOTNET } from '../api'
 import { useApi } from '../hooks/useApi'
 import { useTree } from './TreeShell'
 import { useToast } from '../context/ToastContext'
@@ -116,12 +116,12 @@ export default function TreeViewPage() {
             {categories.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
           </select>
         </label>
-        <label className="ctl">
+        {!USE_DOTNET && <label className="ctl">
           <span>Template</span>
           <select className="input" value={theme} disabled={themePending} onChange={(e) => changeTheme(e.target.value)}>
             {THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
-        </label>
+        </label>}
         <span className="treeview-bar-spacer" />
         <div className="zoom" role="group" aria-label="Zoom">
           <button className="btn btn-icon" onClick={() => chartRef.current?.zoomOut()} aria-label="Zoom out">−</button>
