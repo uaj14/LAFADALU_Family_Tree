@@ -92,12 +92,14 @@ public sealed class ParentChildController : ControllerBase
         if (request.ParentId == request.ChildId || activeMemberCount != 2)
             return NotFound("Both members must be active members of the specified tree.");
 
-        if (await _context.ParentChildren.AnyAsync(link =>
-                link.ParentId == request.ParentId &&
-                link.ChildId == request.ChildId,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                request.FamilyTreeId,
+                request.ParentId,
+                request.ChildId,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
         var linkToCreate = new ParentChild
@@ -108,7 +110,15 @@ public sealed class ParentChildController : ControllerBase
             Type = request.Type
         };
         _context.ParentChildren.Add(linkToCreate);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
 
         return CreatedAtAction(
             nameof(GetParentChild),

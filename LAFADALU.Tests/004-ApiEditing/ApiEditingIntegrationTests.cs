@@ -4,6 +4,7 @@ using LafadaluFamilyTree.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace LAFADALU.Tests.ApiEditing;
 
@@ -226,6 +227,138 @@ public sealed class ApiEditingIntegrationTests {
 
             Assert.IsType<OkObjectResult>(restored.Result);
         }
+    }
+
+    [Fact]
+    public async Task CreateParentLink_RejectsPairAlreadyMarriedInEitherDirection() {
+        await using var context = await CreateDbContextAsync();
+        var marriage = await context.Marriages
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.Spouse1Id)
+            .ThenBy(candidate => candidate.Spouse2Id)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+
+        var forward = await controller.CreateParentLink(
+            TestTreeId,
+            new CreateParentLinkRequest(
+                marriage.Spouse1Id,
+                marriage.Spouse2Id,
+                ParentChildType.Biological),
+            CancellationToken.None);
+        var reverse = await controller.CreateParentLink(
+            TestTreeId,
+            new CreateParentLinkRequest(
+                marriage.Spouse2Id,
+                marriage.Spouse1Id,
+                ParentChildType.Biological),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(forward.Result);
+        Assert.IsType<ConflictObjectResult>(reverse.Result);
+    }
+
+    [Fact]
+    public async Task CreateMarriage_RejectsPairAlreadyParentAndChildInEitherDirection() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+
+        var forward = await controller.CreateMarriage(
+            TestTreeId,
+            new CreateMarriageRequest(
+                parentLink.ParentId,
+                parentLink.ChildId,
+                null,
+                null),
+            CancellationToken.None);
+        var reverse = await controller.CreateMarriage(
+            TestTreeId,
+            new CreateMarriageRequest(
+                parentLink.ChildId,
+                parentLink.ParentId,
+                null,
+                null),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(forward.Result);
+        Assert.IsType<ConflictObjectResult>(reverse.Result);
+    }
+
+    [Fact]
+    public async Task CreateParentLink_RejectsExistingParentChildPairInReverseDirection() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+
+        var result = await controller.CreateParentLink(
+            TestTreeId,
+            new CreateParentLinkRequest(
+                parentLink.ChildId,
+                parentLink.ParentId,
+                ParentChildType.Biological),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Database_RejectsMarriageForExistingParentChildPair() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO public.marriages (spouse1_id, spouse2_id, family_tree_id) VALUES ({parentLink.ChildId}, {parentLink.ParentId}, {TestTreeId})"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
+    }
+
+    [Fact]
+    public async Task Database_RejectsParentChildPairForExistingMarriage() {
+        await using var context = await CreateDbContextAsync();
+        var marriage = await context.Marriages
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.Spouse1Id)
+            .ThenBy(candidate => candidate.Spouse2Id)
+            .FirstAsync();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO public.parent_child (parent_id, child_id, type, family_tree_id) VALUES ({marriage.Spouse2Id}, {marriage.Spouse1Id}, 'biological'::public.parent_child_type, {TestTreeId})"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
+    }
+
+    [Fact]
+    public async Task Database_RejectsParentChildPairInReverseDirection() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO public.parent_child (parent_id, child_id, type, family_tree_id) VALUES ({parentLink.ChildId}, {parentLink.ParentId}, 'biological'::public.parent_child_type, {TestTreeId})"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
     }
 
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {

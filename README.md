@@ -24,22 +24,26 @@ application reads it from user secrets or the
 `ConnectionStrings__DefaultConnection` environment variable. This repository
 does not currently create databases or apply EF migrations automatically.
 Apply the current database upgrade scripts manually to the database named in
-the effective connection string. For the checked-in default, use:
+the effective connection string. For example, from the repository root,
+replace `$databaseName` with the database from that connection string:
 
 ```powershell
-Set-Location (git rev-parse --show-toplevel)
-Test-Path .\Database\Upgrades\20261128_add_unspecified_gender.sql
-psql -h localhost -p 5432 -U postgres -d postgres -f .\Database\Upgrades\20261128_add_unspecified_gender.sql
+$databaseName = "postgres"
+psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261128_add_unspecified_gender.sql
+psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261130_enforce_single_direct_relationship.sql
 ```
 
 If you configure a different database name, make sure that database exists,
 has the current application schema, and use that same name in both the
 connection string and the `psql -d` argument. A database named `lafadalu` is
 not created automatically; do not use that name unless you have created and
-initialized it yourself. The upgrade adds the `unspecified` label to the
+initialized it yourself. The first upgrade adds the `unspecified` label to the
 `gender` enum, which is needed when creating a person without selecting male
-or female. SQL files in `LegacySchemas` are obsolete and should not be used to
-initialize the current database.
+or female. The second enforces that a member pair can have only one direct
+relationship. It refuses to install if existing data already violates the
+rule; resolve any reported conflicts before retrying. SQL files in
+`LegacySchemas` are obsolete and should not be used to initialize the current
+database.
 
 ### 2. Start the ASP.NET backend
 
@@ -117,7 +121,8 @@ If `lafadalu_dev` already exists, reset that development database explicitly:
 ```
 
 The script prompts for the PostgreSQL password, restores the schema and fixture,
-and verifies that exactly tree 1 and its expected relationship data exist.
+including the single-direct-relationship database triggers, and verifies that
+exactly tree 1 and its expected relationship data exist.
 `-Reset` drops **only** `lafadalu_dev`; do not change the script's fixed
 database target. The script does not change application settings. Database
 integration tests take the host and credentials from the configured

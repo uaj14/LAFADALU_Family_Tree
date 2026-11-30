@@ -78,7 +78,17 @@ SELECT
     (SELECT count(*) FROM marriages WHERE family_tree_id = t.id),
     (SELECT count(*) FROM user_family_tree WHERE tree_id = t.id),
     (SELECT count(*) FROM users WHERE id = t.created_by),
-    (SELECT count(*) FROM users)
+    (SELECT count(*) FROM users),
+    (SELECT count(*) FROM pg_trigger
+      WHERE tgrelid IN (
+          'public.parent_child'::regclass,
+          'public.marriages'::regclass
+      )
+      AND tgname IN (
+          'parent_child_single_direct_relationship_trigger',
+          'marriages_single_direct_relationship_trigger'
+      )
+      AND NOT tgisinternal)
 FROM family_tree t;
 "@
     $row = & $psql -h $PgHost -p $Port -U $User -d $Database -tAF "|" -c $sql
@@ -87,7 +97,7 @@ FROM family_tree t;
     }
 
     $values = $row.Trim().Split("|")
-    if ($values.Count -ne 9) {
+    if ($values.Count -ne 10) {
         throw "Expected exactly one family tree in the restored fixture."
     }
 
@@ -101,6 +111,7 @@ FROM family_tree t;
         Memberships = [int]$values[6]
         CreatorExists = [int]$values[7]
         Users = [int]$values[8]
+        RelationshipTriggers = [int]$values[9]
     }
 
     if ($actual.TreeCount -ne 1 -or
@@ -111,7 +122,8 @@ FROM family_tree t;
         $actual.Marriages -ne 31 -or
         $actual.Memberships -ne 1 -or
         $actual.CreatorExists -ne 1 -or
-        $actual.Users -ne 1) {
+        $actual.Users -ne 1 -or
+        $actual.RelationshipTriggers -ne 2) {
         throw "Restored fixture validation failed. Expected only tree 1 with 62 members, 60 parent links, 31 marriages, and its creator/membership."
     }
 
@@ -121,6 +133,7 @@ FROM family_tree t;
     Write-Host "  Members: $($actual.Members)"
     Write-Host "  Parent-child links: $($actual.ParentLinks)"
     Write-Host "  Marriages: $($actual.Marriages)"
+    Write-Host "  Direct-relationship triggers: $($actual.RelationshipTriggers)"
     Write-Host "  No other family trees are included."
 }
 finally {

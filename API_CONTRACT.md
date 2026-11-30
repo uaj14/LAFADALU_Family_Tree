@@ -59,12 +59,16 @@ creating members with `"Unspecified"`.
   missing, archived, or outside the tree returns `404`.
 - `GET /api/trees/{treeId}/parent-links` lists directed parent-child links.
 - `POST /api/trees/{treeId}/parent-links` accepts `parentId`, `childId`, and
-  `type`.
+  `type`. It returns `409 Conflict` if that pair already has any direct
+  relationship, including a parent-child link in the opposite direction or a
+  marriage.
 - `DELETE /api/trees/{treeId}/parent-links/{parentId}/{childId}` deletes a
   composite-key parent-child link.
 - `GET /api/trees/{treeId}/marriages` lists marriages.
 - `POST /api/trees/{treeId}/marriages` accepts `spouse1Id`, `spouse2Id`, and
-  optional `dateMarried` and `dateDivorced`.
+  optional `dateMarried` and `dateDivorced`. It returns `409 Conflict` if the
+  pair already has a marriage or a parent-child relationship in either
+  direction.
 - `DELETE /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` deletes a
   composite-key marriage.
 

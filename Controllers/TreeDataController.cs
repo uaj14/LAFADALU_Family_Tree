@@ -455,13 +455,14 @@ public sealed class TreeDataController : ControllerBase
             return NotFound();
         }
 
-        if (await _context.ParentChildren.AnyAsync(link =>
-                link.FamilyTreeId == treeId &&
-                link.ParentId == request.ParentId &&
-                link.ChildId == request.ChildId,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                treeId,
+                request.ParentId,
+                request.ChildId,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
         var link = new ParentChild
@@ -473,7 +474,15 @@ public sealed class TreeDataController : ControllerBase
         };
 
         _context.ParentChildren.Add(link);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
 
         var response = new ParentLinkResponse(
             link.ParentId,
@@ -582,13 +591,14 @@ public sealed class TreeDataController : ControllerBase
             return NotFound();
         }
 
-        if (await _context.Marriages.AnyAsync(marriage =>
-                marriage.FamilyTreeId == treeId &&
-                marriage.Spouse1Id == request.Spouse1Id &&
-                marriage.Spouse2Id == request.Spouse2Id,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                treeId,
+                request.Spouse1Id,
+                request.Spouse2Id,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
         var marriage = new Marriage
@@ -601,7 +611,15 @@ public sealed class TreeDataController : ControllerBase
         };
 
         _context.Marriages.Add(marriage);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
 
         var response = new MarriageResponse(
             marriage.Spouse1Id,

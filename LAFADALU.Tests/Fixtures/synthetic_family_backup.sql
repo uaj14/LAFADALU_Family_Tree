@@ -152,6 +152,86 @@ $$;
 
 ALTER FUNCTION public.validate_parent_child_tree() OWNER TO postgres;
 
+--
+-- Name: enforce_single_direct_relationship(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.enforce_single_direct_relationship() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    first_member_id bigint;
+    second_member_id bigint;
+    old_parent_id bigint;
+    old_child_id bigint;
+    relationship_exists boolean;
+BEGIN
+    IF TG_TABLE_NAME = 'parent_child' THEN
+        first_member_id := NEW.parent_id;
+        second_member_id := NEW.child_id;
+    ELSE
+        first_member_id := NEW.spouse1_id;
+        second_member_id := NEW.spouse2_id;
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'parent_child' THEN
+        old_parent_id := OLD.parent_id;
+        old_child_id := OLD.child_id;
+    END IF;
+
+    PERFORM member.id
+    FROM public.family_member AS member
+    WHERE member.family_tree_id = NEW.family_tree_id
+      AND member.id IN (first_member_id, second_member_id)
+    ORDER BY member.id
+    FOR UPDATE;
+
+    IF TG_TABLE_NAME = 'parent_child' THEN
+        SELECT EXISTS (
+            SELECT 1
+            FROM public.marriages AS marriage
+            WHERE marriage.family_tree_id = NEW.family_tree_id
+              AND (
+                    (marriage.spouse1_id = first_member_id AND marriage.spouse2_id = second_member_id)
+                 OR (marriage.spouse1_id = second_member_id AND marriage.spouse2_id = first_member_id)
+              )
+        ) OR EXISTS (
+            SELECT 1
+            FROM public.parent_child AS existing_link
+            WHERE existing_link.family_tree_id = NEW.family_tree_id
+              AND existing_link.parent_id = second_member_id
+              AND existing_link.child_id = first_member_id
+              AND (existing_link.parent_id, existing_link.child_id)
+                  IS DISTINCT FROM (old_parent_id, old_child_id)
+        )
+        INTO relationship_exists;
+    ELSE
+        SELECT EXISTS (
+            SELECT 1
+            FROM public.parent_child AS parent_link
+            WHERE parent_link.family_tree_id = NEW.family_tree_id
+              AND (
+                    (parent_link.parent_id = first_member_id AND parent_link.child_id = second_member_id)
+                 OR (parent_link.parent_id = second_member_id AND parent_link.child_id = first_member_id)
+              )
+        )
+        INTO relationship_exists;
+    END IF;
+
+    IF relationship_exists THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '23514',
+            CONSTRAINT = 'family_pair_single_relationship',
+            MESSAGE = 'Two family members can have only one direct relationship: parent-child or spouse.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.enforce_single_direct_relationship() OWNER TO postgres;
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -738,6 +818,17 @@ CREATE TRIGGER family_member_archive_trigger BEFORE INSERT OR UPDATE ON public.f
 
 CREATE TRIGGER parent_child_same_tree_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.validate_parent_child_tree();
 
+--
+-- Name: parent_child parent_child_single_direct_relationship_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER parent_child_single_direct_relationship_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.enforce_single_direct_relationship();
+
+--
+-- Name: marriages marriages_single_direct_relationship_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER marriages_single_direct_relationship_trigger BEFORE INSERT OR UPDATE ON public.marriages FOR EACH ROW EXECUTE FUNCTION public.enforce_single_direct_relationship();
 
 --
 -- Name: family_member family_member_family_tree_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
