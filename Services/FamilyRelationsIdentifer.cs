@@ -68,7 +68,8 @@ namespace LAFADALU.Services {
             RelationGrandnephewGrandniece + RelationChild; // 14
         private const int RelationGreatGrandchild =
             RelationGrandchild + RelationChild; // 3
-
+        private const int RelationGreatGreatGrandchild =
+            RelationGreatGrandchild + RelationChild; // 4
         // Grandparents and their descendants
         private const int RelationGrandparent =
             RelationParent + RelationParent; // 20
@@ -77,13 +78,20 @@ namespace LAFADALU.Services {
         private const int RelationCousin =
             RelationAuntUncle + RelationChild; // 22
 
-        // Great grandparents and their descendants
+        // Great-Grandparents and their descendants
         private const int RelationGreatGrandparent =
             RelationGrandparent + RelationParent; // 30
         private const int RelationGreatAuntUncle =
             RelationGreatGrandparent + RelationChild; // 31
         private const int RelationSecondCousin =
             RelationGreatAuntUncle + RelationChild + RelationChild; // 33
+        // Great-Great-Grandparents and their descendants
+        private const int RelationGreatGreatGrandparent =
+            RelationGreatGrandparent + RelationParent; // 40
+        private const int RelationGreatGreatAuntUncle =
+            RelationGreatGreatGrandparent + RelationChild; // 41
+        private const int RelationThirdCousin =
+            RelationGreatGreatAuntUncle + (3 * RelationChild); // 44
         
         /// Traverses the family graph starting at the supplied person.
         /// The result contains the people reached and their encoded lineages.
@@ -273,7 +281,7 @@ namespace LAFADALU.Services {
                 // Previous generations
                 if (lineage / RelationParent % 10 > lineage % 10)
                     suffix += " (by marriage)";
-                    
+
                 // Current and future generations
                 else
                     suffix += "-in-law";
@@ -311,13 +319,21 @@ namespace LAFADALU.Services {
                     ? "Son" + suffix
                     : "Daughter" + suffix,
 
-                RelationNephewNiece => genderCode == Male
-                    ? "Nephew" + suffix
-                    : "Niece" + suffix,
-
                 RelationGrandchild => genderCode == Male
                     ? "Grandson" + suffix
                     : "Granddaughter" + suffix,
+
+                RelationGreatGrandchild => genderCode == Male
+                    ? "Great-Grandson" + suffix
+                    : "Great-Granddaughter" + suffix,
+
+                RelationGreatGreatGrandchild => genderCode == Male
+                    ? "Great-Great-Grandson" + suffix
+                    : "Great-Great-Granddaughter" + suffix,
+
+                RelationNephewNiece => genderCode == Male
+                    ? "Nephew" + suffix
+                    : "Niece" + suffix,
 
                 RelationGrandnephewGrandniece => genderCode == Male
                     ? "Grandnephew" + suffix
@@ -338,8 +354,7 @@ namespace LAFADALU.Services {
 
                 RelationCousin => prefix + "Cousin" + suffix,
 
-                // Great-grandparents and descendants
-                // Paternal
+                // Great-Grandparents and descendants
                 RelationGreatGrandparent => genderCode == Male
                     ? prefix + "Great-Grandfather" + suffix
                     : prefix + "Great-Grandmother" + suffix,
@@ -349,6 +364,17 @@ namespace LAFADALU.Services {
                     : prefix + "Great-Aunt" + suffix,
 
                 RelationSecondCousin => prefix + "Second Cousin" + suffix,
+
+                // Great-Great-Grandparents and descendants
+                RelationGreatGreatGrandparent => genderCode == Male
+                    ? prefix + "Great-Great-Grandfather" + suffix
+                    : prefix + "Great-Great-Grandmother" + suffix,
+
+                RelationGreatGreatAuntUncle => genderCode == Male // Great Aunt/Uncle
+                    ? prefix + "Great-Great-Uncle" + suffix
+                    : prefix + "Great-Great-Aunt" + suffix,
+
+                RelationThirdCousin => prefix + "Third Cousin" + suffix,
 
                 // Cousin removed relations
                 // By the time these checks are done, aunt/uncle and cousin type relations
