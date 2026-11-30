@@ -31,6 +31,37 @@ public class FamilyRelationsIdentifierTests {
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
 
+    [Fact]
+    public void Tree_TracksAdoptiveRelationshipsInBothDirections() {
+        var parent = new FamilyMember {
+            Id = 900001,
+            Gender = GenderEnum.Male
+        };
+        var child = new FamilyMember {
+            Id = 900002,
+            Gender = GenderEnum.Female
+        };
+        var link = new ParentChild {
+            Parent = parent,
+            Child = child,
+            Type = ParentChildType.Adoptive
+        };
+        parent.Children.Add(link);
+        child.Parents.Add(link);
+
+        var fromChild = new FamilyRelationsIdentifier()
+            .Tree(child)
+            .Single(result => result.Person.Id == parent.Id);
+        var fromParent = new FamilyRelationsIdentifier()
+            .Tree(parent)
+            .Single(result => result.Person.Id == child.Id);
+
+        Assert.Equal("Father", fromChild.Relationship);
+        Assert.Equal("Daughter", fromParent.Relationship);
+        Assert.True(fromChild.IsAdoptive);
+        Assert.True(fromParent.IsAdoptive);
+    }
+
     /// <summary>
     /// Tests that Visited flags are reset when relationship traversal
     /// throws an exception.

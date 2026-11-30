@@ -1,6 +1,5 @@
 // Adapter for the tree-scoped ASP.NET API and its cookie-based authentication.
 import { ApiError } from './errors'
-import { buildIndex, relationshipBetween, relationshipsFrom } from './mock/relationships'
 
 const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 const ROLE = 'owner'
@@ -93,6 +92,18 @@ function shapeMember(member) {
     fieldVisibility: { ...DEFAULT_VISIBILITY },
     fieldVisibilityOverrides: {},
     hiddenFields: [],
+  }
+}
+
+function shapeRelationship(relationship) {
+  return {
+    memberId: relationship.memberId,
+    lineage: relationship.lineage,
+    label: relationship.label,
+    category: relationship.category,
+    side: relationship.side || null,
+    isInLaw: Boolean(relationship.isInLaw),
+    isAdoptive: Boolean(relationship.isAdoptive),
   }
 }
 
@@ -358,16 +369,16 @@ export const dotnetApi = {
     }
   },
 
-  getRelationships: async (treeId, memberId) => {
-    const { people, parentLinks, marriages } = await loadTree(treeId)
-    requirePerson(people, memberId)
-    return relationshipsFrom(buildIndex(people, parentLinks, marriages), memberId)
-  },
+  getRelationships: async (treeId, memberId) =>
+    list(await getJson(
+      `/trees/${encodeURIComponent(treeId)}/members/${encodeURIComponent(memberId)}/relationships`,
+    )).map(shapeRelationship),
   getRelationship: async (treeId, from, to) => {
-    const { people, parentLinks, marriages } = await loadTree(treeId)
-    requirePerson(people, from)
-    requirePerson(people, to)
-    return relationshipBetween(buildIndex(people, parentLinks, marriages), from, to)
+    const query = new URLSearchParams({ from: String(from), to: String(to) })
+    const relationship = await getJson(
+      `/trees/${encodeURIComponent(treeId)}/relationship?${query}`,
+    )
+    return relationship ? shapeRelationship(relationship) : null
   },
 
   listAccess: async () => [],

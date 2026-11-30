@@ -8,12 +8,48 @@ const data = JSON.parse(await fs.readFile(new URL('./fixtures-dotnet.json', impo
 const TREE = data.trees[0].id
 const API_USER = { id: 41, email: 'ada@example.test', displayName: 'Ada Lovelace' }
 
+function calculatedRelationship(from, to) {
+  const parentLink = data.parentChild.find((link) =>
+    (link.parentId === from && link.childId === to) ||
+    (link.parentId === to && link.childId === from))
+  if (!parentLink) return null
+
+  const targetId = parentLink.parentId === from ? parentLink.childId : parentLink.parentId
+  const target = data.members.find((member) => member.id === targetId)
+  const isParent = parentLink.childId === from
+  const label = isParent
+    ? (target.gender === 1 ? 'Father' : 'Mother')
+    : (target.gender === 1 ? 'Son' : 'Daughter')
+  return {
+    memberId: targetId,
+    lineage: isParent ? (target.gender === 1 ? 110 : 210) : 1,
+    label,
+    category: isParent ? 'parent' : 'child',
+    side: null,
+    isInLaw: false,
+    isAdoptive: parentLink.type === 1,
+  }
+}
+
 function route(url, init = {}) {
   const path = url.replace(/^\/api/, '')
   if (path === '/auth/login' && init.method === 'POST') return { data: { token: null, user: API_USER } }
   if (path === '/auth/register' && init.method === 'POST') return { data: { token: null, user: { ...API_USER, id: 42 } } }
   if (path === '/auth/me') return { data: API_USER }
   if (path === '/auth/logout' && init.method === 'POST') return { status: 204 }
+  const relationships = path.match(/^\/trees\/(\d+)\/members\/(\d+)\/relationships$/)
+  if (relationships) {
+    const from = Number(relationships[2])
+    return {
+      data: data.members
+        .map((member) => calculatedRelationship(from, member.id))
+        .filter(Boolean),
+    }
+  }
+  const relationship = path.match(/^\/trees\/(\d+)\/relationship\?from=(\d+)&to=(\d+)$/)
+  if (relationship) {
+    return { data: calculatedRelationship(Number(relationship[2]), Number(relationship[3])) }
+  }
   if (path === '/trees' && init.method === 'POST') {
     const body = JSON.parse(init.body)
     return { data: { id: 99, name: body.name, description: body.description } }
@@ -153,16 +189,20 @@ test('graph includes every parent link and current marriage from the database', 
   ])
 })
 
-test('member links and relationship labels are derived from backend rows', async () => {
-  const { api } = await dotnet()
+test('relationship labels are requested from the backend relationship engine', async () => {
+  const { api, records } = await dotnet()
   const child = data.parentChild[0].childId
-  const links = plain(await api.getMemberLinks(TREE, child))
-  assert.ok(links.parents.some((l) => l.parentId === data.parentChild[0].parentId))
   const rels = plain(await api.getRelationships(TREE, child))
   const parentRel = rels.find((r) => r.memberId === data.parentChild[0].parentId)
   assert.equal(parentRel?.category, 'parent')
+  assert.ok(parentRel?.label === 'Father' || parentRel?.label === 'Mother')
   const single = plain(await api.getRelationship(TREE, child, data.parentChild[0].parentId))
   assert.equal(single.category, 'parent')
+  assert.equal(single.label, parentRel.label)
+  assert.deepEqual(records.map(({ url }) => url), [
+    `/api/trees/${TREE}/members/${child}/relationships`,
+    `/api/trees/${TREE}/relationship?from=${child}&to=${data.parentChild[0].parentId}`,
+  ])
 })
 
 test('authentication uses the backend cookie-session endpoints', async () => {

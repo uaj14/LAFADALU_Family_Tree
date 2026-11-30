@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LafadaluFamilyTree.Models;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 
 namespace LAFADALU.Services {
     // public enum GenderEnum {
@@ -28,7 +29,8 @@ namespace LAFADALU.Services {
         // FamilyPerson Person,
         FamilyMember Person,
         int Lineage,
-        string Relationship
+        string Relationship,
+        bool IsAdoptive = false
     );
 
     public sealed class FamilyRelationsIdentifier {
@@ -38,7 +40,10 @@ namespace LAFADALU.Services {
         private readonly List<FamilyRelationshipResult> _results = new();
         private const int Male = 1;
         private const int Female = 2;
-
+        ///////////private const int PathLength = 10000;
+        // RelationsInLawIndirect are for relatives by marriage who are not
+        // one's own spouse (e.g. sibling's spouse, uncle's spouse, etc.).
+        private const int RelationInLawIndirect = 10000;
         private const int RelationInLaw = 1000;
         private const int RelationPaternal = 100;
         private const int RelationMaternal = 200;
@@ -109,8 +114,12 @@ namespace LAFADALU.Services {
             // return _results.AsReadOnly();
         }
 
-        private void _Tree_Recurse(FamilyMember? user, int lineage = 0) {
-            if (user is null || lineage >= 2000)
+        private void _Tree_Recurse(
+            FamilyMember? user,
+            int lineage = 0,
+            bool isAdoptive = false) {
+            //if (user is null || lineage >= 2000)
+            if (user is null)
                 return;
 
             // Add user to list of relationships.
@@ -119,104 +128,149 @@ namespace LAFADALU.Services {
                 new FamilyRelationshipResult(
                     user,
                     lineage,
-                    PrintRelationship(user.Gender, lineage)
+                    PrintRelationship(user.Gender, lineage),
+                    isAdoptive
                 )
             );
 
             user.Visited = true;
             TEMP_TRAVERSED_LIST.Add(user);
 
-            // 1. Parent traversal
-            var father = user.Parents
-                .Select(p => p.Parent)
-                .FirstOrDefault(p => p.Gender == GenderEnum.Male);
+            // Traverse if within traversal limit
+            if (lineage < RelationInLawIndirect) {
+                // 1. Parent traversal
+                var fatherRelation = user.Parents
+                    .FirstOrDefault(p => p.Parent.Gender == GenderEnum.Male);
+                var motherRelation = user.Parents
+                    .FirstOrDefault(p => p.Parent.Gender == GenderEnum.Female);
+                var father = fatherRelation?.Parent;
+                var mother = motherRelation?.Parent;
 
-            var mother = user.Parents
-                .Select(p => p.Parent)
-                .FirstOrDefault(p => p.Gender == GenderEnum.Female);
+                // Checks case where both father and mother are available.
+                if (father is not null && mother is not null) {
+                    if (!father.Visited && !mother.Visited) {
+                        father.Visited = true;
+                        mother.Visited = true;
 
-            // Checks case where both father and mother are available.
-            if (father is not null && mother is not null) {
-                if (!father.Visited && !mother.Visited) {
-                    father.Visited = true;
-                    mother.Visited = true;
-
-                    if (lineage == 0 || lineage == RelationInLaw) {
-                        _Tree_Recurse(father, lineage + RelationFather);
-                        _Tree_Recurse(mother, lineage + RelationMother);
-                    } else {
-                        _Tree_Recurse(father, lineage + RelationParent);
-                        _Tree_Recurse(mother, lineage + RelationParent);
+                        if (lineage == 0 || lineage == RelationInLaw) {
+                            _Tree_Recurse(
+                                father,
+                                lineage + RelationFather,
+                                isAdoptive || fatherRelation!.Type == ParentChildType.Adoptive);
+                            _Tree_Recurse(
+                                mother,
+                                lineage + RelationMother,
+                                isAdoptive || motherRelation!.Type == ParentChildType.Adoptive);
+                        } else {
+                            _Tree_Recurse(
+                                father,
+                                lineage + RelationParent,
+                                isAdoptive || fatherRelation!.Type == ParentChildType.Adoptive);
+                            _Tree_Recurse(
+                                mother,
+                                lineage + RelationParent,
+                                isAdoptive || motherRelation!.Type == ParentChildType.Adoptive);
+                        }
                     }
                 }
-            }
-            // Checks case where only the father is available.
-            else if (father is not null && mother is null) {
-                if (!father.Visited) {
-                    father.Visited = true;
-                    
-                    if (lineage == 0 || lineage == RelationInLaw) {
-                        _Tree_Recurse(father, lineage + RelationFather);
-                    } else {
-                        _Tree_Recurse(father, lineage + RelationParent);
+                // Checks case where only the father is available.
+                else if (father is not null && mother is null) {
+                    if (!father.Visited) {
+                        father.Visited = true;
+
+                        if (lineage == 0 || lineage == RelationInLaw) {
+                            _Tree_Recurse(
+                                father,
+                                lineage + RelationFather,
+                                isAdoptive || fatherRelation!.Type == ParentChildType.Adoptive);
+                        } else {
+                            _Tree_Recurse(
+                                father,
+                                lineage + RelationParent,
+                                isAdoptive || fatherRelation!.Type == ParentChildType.Adoptive);
+                        }
                     }
                 }
-            }
-            // Checks case where only the mother is available.
-            else if (father is null && mother is not null) {
-                if (!mother.Visited) {
-                    mother.Visited = true;
+                // Checks case where only the mother is available.
+                else if (father is null && mother is not null) {
+                    if (!mother.Visited) {
+                        mother.Visited = true;
 
-                    if (lineage == 0 || lineage == RelationInLaw) {
-                        _Tree_Recurse(mother, lineage + RelationMother);
-                    } else {
-                        _Tree_Recurse(mother, lineage + RelationParent);
+                        if (lineage == 0 || lineage == RelationInLaw) {
+                            _Tree_Recurse(
+                                mother,
+                                lineage + RelationMother,
+                                isAdoptive || motherRelation!.Type == ParentChildType.Adoptive);
+                        } else {
+                            _Tree_Recurse(
+                                mother,
+                                lineage + RelationParent,
+                                isAdoptive || motherRelation!.Type == ParentChildType.Adoptive);
+                        }
                     }
                 }
-            }
 
-            // 2. Children traversal
-            if (user.Children is not null) {
-                foreach (var childRelation in user.Children) {
-                    var child = childRelation.Child;
-                    if (!child.Visited) {
-                        _Tree_Recurse(
-                            child,
-                            lineage + RelationChild);
+                // 2. Children traversal
+                if (user.Children is not null) {
+                    foreach (var childRelation in user.Children) {
+                        var child = childRelation.Child;
+                        if (!child.Visited) {
+                            _Tree_Recurse(
+                                child,
+                                lineage + RelationChild,
+                                isAdoptive || childRelation.Type == ParentChildType.Adoptive);
+                        }
                     }
                 }
-            }
 
-            // 3. Spouse traversal
-            var spouses = user.MarriageSpouse1s
-                 .Select(m => m.Spouse2)
-                 .Concat(user.MarriageSpouse2s.Select(m => m.Spouse1));
+                // 3. Spouse traversal
+                var spouses = user.MarriageSpouse1s
+                    .Select(m => m.Spouse2)
+                    .Concat(user.MarriageSpouse2s.Select(m => m.Spouse1));
 
-            foreach (var spouse in spouses) {
-                if (!spouse.Visited) {
-                    spouse.Visited = true;
+                foreach (var spouse in spouses) {
+                    if (!spouse.Visited) {
+                        spouse.Visited = true;
 
-                    _Tree_Recurse(
-                        spouse,
-                        lineage + RelationInLaw);
+                        // Check if this is one's own spouse
+                        // or another relative's sposue
+                        if (lineage == RelationInLaw) {
+                            _Tree_Recurse(
+                            spouse,
+                            lineage + RelationInLaw,
+                            isAdoptive);
+                        } else {
+                            _Tree_Recurse(
+                            spouse,
+                            lineage + RelationInLawIndirect,
+                            isAdoptive);
+                        }
+                    }
                 }
             }
         }
 
         public static string PrintRelationship(GenderEnum gender, int lineage) {
+            Debug.WriteLine("Lineage: " + lineage); // TEMP
+            Console.WriteLine("Lineage: " + lineage); // TEMP
             int genderCode = (int)gender;
 
             // Handle in-law and spouse cases
             string suffix = string.Empty;
             ////////////string prefix = string.Empty;
 
-            if (lineage >= 2 * RelationInLaw) {
+            if (lineage >= 2 * RelationInLawIndirect) {
                 return "Undefined";
             } else if (lineage > RelationInLaw) {
                 suffix = "-in-law";
                 // lineage -= RelationInLaw;
             } else if (lineage == RelationInLaw) {
                 if (genderCode == Male) { return "Husband"; } else { return "Wife"; }
+            }
+
+            // Handle spouses of relatives that are not one's own
+            if (lineage >= RelationInLawIndirect) {
+                suffix += " (by marriage)";
             }
 
             // Handle parents

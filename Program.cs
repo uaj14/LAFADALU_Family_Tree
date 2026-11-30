@@ -33,6 +33,7 @@ builder.Services.AddDbContext<FamilyTreeDbContext>(options =>
 
 // Services
 builder.Services.AddScoped<FamilyRelationsDataLoader>();
+builder.Services.AddScoped<FamilyRelationsIdentifier>();
 builder.Services.AddScoped<FamilyGraphDataGenerator>();
 builder.Services.AddSingleton<PasswordService>();
 
