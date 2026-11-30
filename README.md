@@ -95,6 +95,36 @@ For frontend checks, run `npm run check` from `frontend`. For .NET tests, run
 `dotnet test .\LAFADALU.Tests\LAFADALU.Tests.csproj` from the repository root.
 Some integration tests require the configured PostgreSQL database.
 
+### Reset the isolated relationship-test database
+
+The integration-test fixture
+`LAFADALU.Tests\Fixtures\synthetic_family_backup.sql` contains a complete
+schema and test data for **only** family tree ID 1: its 62 members, parent-child
+links, marriages, tree membership, and creator account. It does not contain
+other family trees such as tree ID 12. The database is rebuilt separately from
+the application database and does not change `postgres` or any other database.
+
+From the repository root, create or reset the dedicated `lafadalu_dev` database:
+
+```powershell
+.\build-dev-db.ps1
+```
+
+If `lafadalu_dev` already exists, reset that development database explicitly:
+
+```powershell
+.\build-dev-db.ps1 -Reset
+```
+
+The script prompts for the PostgreSQL password, restores the schema and fixture,
+and verifies that exactly tree 1 and its expected relationship data exist.
+`-Reset` drops **only** `lafadalu_dev`; do not change the script's fixed
+database target. The script does not change application settings. Database
+integration tests take the host and credentials from the configured
+`ConnectionStrings:DefaultConnection` but override its database name to
+`lafadalu_dev`, so they do not run against the site's configured database.
+After restoring the test database, run the .NET test command above.
+
 ## Backend and frontend scope
 
 The frontend reads trees, people, parent links, and marriages from the

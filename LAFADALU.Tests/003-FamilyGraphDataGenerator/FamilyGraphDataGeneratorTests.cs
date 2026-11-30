@@ -15,12 +15,12 @@ namespace LAFADALU.Tests.Integration;
 /// database can be converted into a graph structure suitable for
 /// frontend visualization using D3.js.
 /// 
-/// The tests use the synthetic 62-member family tree (ID = 2).
+/// The tests use the synthetic 62-member family tree (ID = 1).
 /// </summary>
 public class FamilyGraphDataGeneratorTests {
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
-    private const long FamilyTreeId = 2;
+    private const long FamilyTreeId = 1;
     private readonly ITestOutputHelper _output;
     public FamilyGraphDataGeneratorTests(
         ITestOutputHelper output) {
@@ -209,7 +209,7 @@ public class FamilyGraphDataGeneratorTests {
     /// every generated node.
     ///
     /// Expected outcome:
-    /// Every node must have FamilyTreeId equal to 2.
+    /// Every node must have FamilyTreeId equal to 1.
     ///
     /// This helps ensure that graph generation preserves family-tree
     /// ownership and does not accidentally mix members from different

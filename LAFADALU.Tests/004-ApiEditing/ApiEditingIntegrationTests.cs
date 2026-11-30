@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 namespace LAFADALU.Tests.ApiEditing;
 
 public sealed class ApiEditingIntegrationTests {
-    private const long TestTreeId = 2;
+    private const long TestTreeId = 1;
 
     [Fact]
     public async Task TreeEndpoints_CreateReadUpdateAndDeleteTree() {

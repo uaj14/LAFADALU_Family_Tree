@@ -14,7 +14,7 @@ namespace LAFADALU.Tests.Integration;
 /// algorithm correctly identifies different family relationships
 /// and calculates their corresponding lineage codes.
 ///
-/// The tests use the synthetic family dataset stored in family tree 2,
+/// The tests use the synthetic family dataset stored in family tree 1,
 /// with G3-1-M serving as the default starting person.
 ///
 /// The tests validate identification of immediate and extended family
@@ -26,7 +26,7 @@ namespace LAFADALU.Tests.Integration;
 /// </summary>
 public class FamilyRelationsIdentifierTests {
 
-    private const long TestFamilyTreeId = 2;
+    private const long TestFamilyTreeId = 1;
 
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
@@ -309,7 +309,7 @@ public class FamilyRelationsIdentifierTests {
             "G2-3-F", "Paternal Aunt", 121);
 
         AssertRelationship(results,
-            "G2-4-M-Spouse", "Paternal Uncle (by marriage)", 1121);
+            "G2-4-M-Spouse", "Paternal Uncle (by marriage)", 10121);
     }
 
     /// <summary>

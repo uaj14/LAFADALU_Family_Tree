@@ -64,7 +64,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 
 ## Week 6 — Refinement & validation
 
-- [~] Verify calculations against realistic family structures (synthetic 62-member tree and †Kennedy fixture; no real-family verification)
+- [~] Verify calculations against realistic family structures (synthetic 62-member tree and in-memory graph fixtures; no real-family verification)
 - [~] Refine D3 layout and interactions (backend data now feeds the frontend; stale-layout handling, chart refresh on tree changes, and stable relationship IDs were fixed; full visual/UAT verification remains)
 - [ ] Handle archived members consistently (reads, tree-scoped updates and graph loading filter archived; DELETE finds archived members and hard-deletes; relationship DELETE and legacy PUT don't check archived; no endpoint sets `is_archived`; subject to scope decision)
 - [x] Coordinate privacy filtering with Developer 3 (visibility filter in member and graph responses; unit test covers MemberOnly/AdminsEditors hiding)
@@ -169,7 +169,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Verify independent graph instances
 - [x] Verify visited-state cleanup
 - [ ] Use rollback transactions for additional test data (ApiEditing tests use try/finally restore instead)
-- [ ] Ensure tests do not modify persistent baseline data (ApiEditing tests edit tree 2 data temporarily; a failed restore would leave it changed)
+- [ ] Ensure tests do not modify persistent baseline data (ApiEditing tests edit tree 1 data temporarily; a failed restore would leave it changed)
 - [x] Run complete integration suite successfully (update count)
 - [x] Verify relationship lineage values and labels for currently tested relationships
 - [ ] Remove or finish `CousinRelationshipTests.cs` (fully commented out; targets non-existent `IRelationshipService`; cases overlap with `FamilyRelationsIdentifierTests`)

@@ -277,7 +277,8 @@ namespace LAFADALU.Services {
             }
 
             // Handle spouses of relatives that are not one's own
-            if ((lineage >= RelationInLawIndirect) && (lineage % 100 != RelationSibling)) {
+            // if ((lineage >= RelationInLawIndirect) && (lineage % 100 != RelationSibling)) {
+            if (lineage >= RelationInLawIndirect) {
                 // Previous generations
                 if (lineage / RelationParent % 10 > lineage % 10)
                     suffix += " (by marriage)";
