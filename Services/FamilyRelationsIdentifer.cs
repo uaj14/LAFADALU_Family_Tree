@@ -234,7 +234,7 @@ namespace LAFADALU.Services {
 
                         // Check if this is one's own spouse
                         // or another relative's sposue
-                        if (lineage == RelationInLaw) {
+                        if (lineage == RelationSelf) {
                             _Tree_Recurse(
                             spouse,
                             lineage + RelationInLaw,
@@ -252,7 +252,7 @@ namespace LAFADALU.Services {
 
         public static string PrintRelationship(GenderEnum gender, int lineage) {
             Debug.WriteLine("Lineage: " + lineage); // TEMP
-            Console.WriteLine("Lineage: " + lineage); // TEMP
+            // Console.WriteLine("Lineage: " + lineage); // TEMP
             int genderCode = (int)gender;
 
             // Handle in-law and spouse cases
@@ -261,7 +261,7 @@ namespace LAFADALU.Services {
 
             if (lineage >= 2 * RelationInLawIndirect) {
                 return "Undefined";
-            } else if (lineage > RelationInLaw) {
+            } else if ((lineage > RelationInLaw) && lineage < RelationInLawIndirect) {
                 suffix = "-in-law";
                 // lineage -= RelationInLaw;
             } else if (lineage == RelationInLaw) {
@@ -269,8 +269,14 @@ namespace LAFADALU.Services {
             }
 
             // Handle spouses of relatives that are not one's own
-            if (lineage >= RelationInLawIndirect) {
-                suffix += " (by marriage)";
+            if ((lineage >= RelationInLawIndirect) && (lineage % 100 != RelationSibling)) {
+                // Previous generations
+                if (lineage / RelationParent % 10 > lineage % 10)
+                    suffix += " (by marriage)";
+                    
+                // Current and future generations
+                else
+                    suffix += "-in-law";
             }
 
             // Handle parents
