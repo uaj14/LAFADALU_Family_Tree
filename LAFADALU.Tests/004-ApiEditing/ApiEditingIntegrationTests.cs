@@ -1,6 +1,7 @@
 using LafadaluFamilyTree.Controllers;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LAFADALU.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -62,6 +63,21 @@ public sealed class ApiEditingIntegrationTests {
                 Assert.IsType<NoContentResult>(deleteResult);
             }
         }
+    }
+
+    [Fact]
+    public async Task TestUser_HasExpectedCredentialsAndOwnsTestTree() {
+        await using var context = await CreateDbContextAsync();
+        var user = await context.Users.SingleAsync(candidate => candidate.Id == 1);
+        var tree = await context.FamilyTrees.SingleAsync(candidate => candidate.Id == TestTreeId);
+        var adminMembershipCount = await context.Database.SqlQuery<int>(
+            $"""SELECT count(*)::int AS "Value" FROM public.user_family_tree WHERE user_id = {user.Id} AND tree_id = {TestTreeId} AND role = 'admin'""")
+            .SingleAsync();
+
+        Assert.Equal("test@test.ca", user.Email);
+        Assert.True(new PasswordService().Verify(user, "pass"));
+        Assert.Equal(user.Id, tree.CreatedBy);
+        Assert.Equal(1, adminMembershipCount);
     }
 
     [Fact]

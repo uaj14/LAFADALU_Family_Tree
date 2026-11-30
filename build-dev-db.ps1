@@ -76,9 +76,13 @@ SELECT
     (SELECT count(*) FROM family_member WHERE family_tree_id = t.id),
     (SELECT count(*) FROM parent_child WHERE family_tree_id = t.id),
     (SELECT count(*) FROM marriages WHERE family_tree_id = t.id),
-    (SELECT count(*) FROM user_family_tree WHERE tree_id = t.id),
-    (SELECT count(*) FROM users WHERE id = t.created_by),
+    (SELECT count(*) FROM user_family_tree
+      WHERE tree_id = t.id AND user_id = 1 AND role = 'admin'),
+    (SELECT count(*) FROM users
+      WHERE id = t.created_by AND id = 1 AND email = 'test@test.ca'),
     (SELECT count(*) FROM users),
+    (SELECT count(*) FROM users
+      WHERE id = 1 AND email = 'test@test.ca' AND password_hash LIKE 'AQAAAA%'),
     (SELECT count(*) FROM pg_trigger
       WHERE tgrelid IN (
           'public.parent_child'::regclass,
@@ -100,7 +104,7 @@ FROM family_tree t;
     }
 
     $values = $row.Trim().Split("|")
-    if ($values.Count -ne 12) {
+    if ($values.Count -ne 13) {
         throw "Expected exactly one family tree in the restored fixture."
     }
 
@@ -114,9 +118,10 @@ FROM family_tree t;
         Memberships = [int]$values[6]
         CreatorExists = [int]$values[7]
         Users = [int]$values[8]
-        RelationshipTriggers = [int]$values[9]
-        FirstMemberId = [int]$values[10]
-        LastMemberId = [int]$values[11]
+        HashedTestAccount = [int]$values[9]
+        RelationshipTriggers = [int]$values[10]
+        FirstMemberId = [int]$values[11]
+        LastMemberId = [int]$values[12]
     }
 
     if ($actual.TreeCount -ne 1 -or
@@ -128,10 +133,11 @@ FROM family_tree t;
         $actual.Memberships -ne 1 -or
         $actual.CreatorExists -ne 1 -or
         $actual.Users -ne 1 -or
+        $actual.HashedTestAccount -ne 1 -or
         $actual.RelationshipTriggers -ne 3 -or
         $actual.FirstMemberId -ne 1 -or
         $actual.LastMemberId -ne 62) {
-        throw "Restored fixture validation failed. Expected only tree 1 with members 1-62, 60 parent links, 31 marriages, its creator/membership, and all relationship guards."
+        throw "Restored fixture validation failed. Expected tree 1 with members 1-62 and test user 1 (test@test.ca) as owner/admin, with a hashed password and all relationship guards."
     }
 
     Write-Host ""
@@ -139,6 +145,7 @@ FROM family_tree t;
     Write-Host "  Tree 1: $($actual.TreeName)"
     Write-Host "  Members: $($actual.Members)"
     Write-Host "  Member IDs: $($actual.FirstMemberId)-$($actual.LastMemberId)"
+    Write-Host "  Test login: test@test.ca / pass"
     Write-Host "  Parent-child links: $($actual.ParentLinks)"
     Write-Host "  Marriages: $($actual.Marriages)"
     Write-Host "  Relationship guard triggers: $($actual.RelationshipTriggers)"

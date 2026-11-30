@@ -560,7 +560,7 @@ COPY public.family_member (id, family_tree_id, user_id, first_name, last_name, g
 --
 
 COPY public.family_tree (id, name, description, created_by, created_at) FROM stdin;
-1	Synthetic Family Test	Five-generation synthetic family tree for integration testing.	5	2026-11-04 11:49:53.956993-05
+1	Synthetic Family Test	Five-generation synthetic family tree for integration testing.	1	2026-11-04 11:49:53.956993-05
 \.
 
 
@@ -684,7 +684,7 @@ COPY public.parent_child (parent_id, child_id, type, family_tree_id) FROM stdin;
 --
 
 COPY public.user_family_tree (user_id, tree_id, role) FROM stdin;
-5	1	admin
+1	1	admin
 \.
 
 
@@ -693,7 +693,7 @@ COPY public.user_family_tree (user_id, tree_id, role) FROM stdin;
 --
 
 COPY public.users (id, first_name, last_name, email, password_hash, email_verified_at) FROM stdin;
-5	Test	User	familytree.test@example.com	pass	\N
+1	Test	User	test@test.ca	AQAAAAIAAYagAAAAEFE+aDqflJAGSyW0s++IVnnCcklh0sIkRQGI3dkPawbBIQdEC4+H7b+sQU3CvMkD3A==	\N
 \.
 
 
@@ -722,7 +722,7 @@ SELECT pg_catalog.setval('public.invitations_id_seq', 1, false);
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 5, true);
+SELECT pg_catalog.setval('public.users_id_seq', 1, true);
 
 
 --

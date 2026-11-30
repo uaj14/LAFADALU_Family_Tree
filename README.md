@@ -111,6 +111,10 @@ schema and test data for **only** family tree ID 1: its 62 members, parent-child
 links, marriages, tree membership, and creator account. It does not contain
 other family trees such as tree ID 12. The database is rebuilt separately from
 the application database and does not change `postgres` or any other database.
+The seeded account is user ID 1 (`test@test.ca`, password `pass`); its password
+is stored using the application's ASP.NET Identity password-hashing format.
+This intentionally weak password is for the isolated development/test database
+only.
 
 From the repository root, create or reset the dedicated `lafadalu_dev` database:
 
@@ -126,7 +130,9 @@ If `lafadalu_dev` already exists, reset that development database explicitly:
 
 The script prompts for the PostgreSQL password, restores the schema and fixture,
 including the single-direct-relationship database triggers, and verifies that
-exactly tree 1 and its expected relationship data exist.
+exactly tree 1, member IDs 1-62, and its expected relationship data exist. It
+also verifies that user 1 owns the tree and has the seeded test account email
+and a hashed password.
 `-Reset` drops **only** `lafadalu_dev`; do not change the script's fixed
 database target. The script does not change application settings. Database
 integration tests take the host and credentials from the configured
