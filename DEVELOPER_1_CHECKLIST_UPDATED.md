@@ -1,7 +1,7 @@
 # LAFADALU Family Tree — Developer 1 Checklist (Updated)
 
-Updated 2026-11-28 based on the provided checklist, repository changes, and
-the latest reported successful login.
+Updated 2026-11-29 based on the provided checklist, repository changes, the
+backend relationship API smoke test, and the latest relationship-engine edits.
 
 `[x]` done · `[~]` partly done · `[ ]` not done · `†` inferred; please confirm
 
@@ -13,7 +13,7 @@ the latest reported successful login.
 - [x] Define biological versus adoptive ancestry rules
 - [x] Define current versus former spouse rules
 - [x] Agree on graph-data contract with Developers 2 and 3 (`API_CONTRACT.md`, `frontend/CONTRACT.md`)
-- [ ] Identify remaining database integrity gaps (open: indirect cycles; gender enum mapping and upgrade have now been addressed)
+- [ ] Identify remaining database integrity gaps (open: indirect cycles; gender enum mapping and upgrade have been addressed)
 
 ## Week 2 — Domain models & data access
 
@@ -50,7 +50,8 @@ the latest reported successful login.
 
 ## Week 5 — Complete relationship engine
 
-- [x] Calculate cousin relationships (implementation; first, second, and removed cousins tested)
+- [~] Calculate cousin relationships (first, second, third, and removed-cousin labels are implemented; test coverage for newly added degrees remains to be confirmed)
+- [~] Extend direct-line relationships (great-grandchildren, great-great-grandchildren, great-great-grandparents, and great-great aunts/uncles have been added to the engine; new cases need tests)
 - [x] Implement maternal and paternal lineage
 - [x] Implement current-spouse relationships
 - [~] Implement supported in-law relationships (implemented; tested only for Paternal Uncle-in-law and three cousin-removed in-law labels)
@@ -69,17 +70,17 @@ the latest reported successful login.
 - [x] Coordinate privacy filtering with Developer 3 (visibility filter in member and graph responses; unit test covers MemberOnly/AdminsEditors hiding)
 - [ ] Role-based and owner-based visibility (needs auth and tree-membership authorization)
 - [x] Fix identified integration defects (frontend/backend connection, auth adapter, database enum setup, and database connection configuration issues addressed)
-- [~] Complete regression tests for fixes (frontend suite passes 114 tests; backend/integration coverage remains incomplete or unverified)
-- [~] Verify presentation distinguishes biological and adoptive relationships where appropriate (graph links carry "Biological"/"Adoptive", unit-tested; frontend rendering unverified)
+- [~] Complete regression tests for fixes (frontend suite passes 114 tests; a focused backend adoptive-path test passes; full relationship suite and new kinship labels need coverage)
+- [x] Verify presentation distinguishes biological and adoptive relationships where appropriate (backend results carry `isAdoptive`; D3 node labels display the adoptive marker)
 
 ## Week 7 — Full integration
 
-- [ ] Connect relationship service to backend APIs (graph loader and generator are wired up and registered in `Program.cs`; `FamilyRelationsIdentifier` is neither registered nor used by any controller)
-- [~] Verify graph response matches React requirements (frontend uses backend members, parent-links, and marriages data to construct its graph; live graph rendering and the separate graph endpoint contract are not fully verified)
+- [x] Connect relationship service to backend APIs (`FamilyRelationsIdentifier` is registered and used by tree-scoped per-member and pairwise relationship endpoints)
+- [~] Verify graph response matches React requirements (frontend gets calculated relationship labels and metadata from backend endpoints; live API smoke-tested, visual verification in the browser remains)
 - [x] Test calculations against persisted data
 - [~] Test member and relationship updates (API editing tests cover tree CRUD and updates; frontend adapter tests cover requests; live create/delete verification remains incomplete)
 - [~] Resolve graph-data inconsistencies (stable relationship IDs and stale chart-layout handling fixed; remaining API/visualization validation is open)
-- [x] Run the full relationship-engine test suite (earlier run passed; update count after the next backend suite run)
+- [~] Run the full relationship-engine test suite (focused adoptive-path backend test passed; full suite not rerun for the latest relationship additions)
 - [x] Freeze unrelated new features during relationship verification
 
 ## Week 8 — Hardening & testing
@@ -150,12 +151,14 @@ the latest reported successful login.
 - [x] Niece (lineage 112)
 - [x] Grandnephew (lineage 113)
 - [x] Grandniece (lineage 113)
-- [ ] Great-grandnephew (lineage 114)
-- [ ] Great-grandniece (lineage 114)
+- [~] Great-grandnephew (lineage 114; label implementation exists, dedicated test not confirmed)
+- [~] Great-grandniece (lineage 114; label implementation exists, dedicated test not confirmed)
 - [x] Husband (lineage 1000)
 - [x] Wife (lineage 1000)
 - [~] In-law relationships (tested: Paternal Uncle-in-law 1121, cousin-removed in-laws 1123/1124/1232; not tested: parent-, sibling-, child-in-law and others)
-- [x] Cousins once, twice and second-cousin removed (new: lineage helper theories plus database-backed tests for paternal and maternal)
+- [~] Cousins once, twice, second-cousin removed, and newer third-cousin labels (earlier degrees have tests; tests for latest additions remain)
+- [~] Great-grandchild and great-great-grandchild labels (implemented; dedicated tests not confirmed)
+- [~] Great-great-grandparent and great-great-aunt/uncle labels (implemented; dedicated tests not confirmed)
 
 ### Phase 3 — Integration test quality
 
@@ -192,7 +195,7 @@ the latest reported successful login.
 - [x] Visibility-based privacy default (`TreeMemberResponse` and graph nodes)
 - [x] Add "Unspecified" gender to API and migration (`Database/Upgrades/20261128_add_unspecified_gender.sql`)
 - [x] Add "unspecified" to `HasPostgresEnum("gender")` in `FamilyTreeDbContext`
-- [ ] Make `FamilyRelationsIdentifier` handle Unspecified: parents are found only as Male/Female, and labels fall to the female branch
+- [ ] Make `FamilyRelationsIdentifier` handle Unspecified consistently (parent lookup still selects only Male/Female; gender-based labels fall through to the non-male branch)
 - [ ] Move `FamilyGraphNode` into the `LAFADALU.Services.FamilyGraph` namespace (currently global)
 - [ ] Controller-level tests: graph endpoint (404 for missing tree or starting person, empty tree), member/link/marriage create and delete, Conflict and NotFound paths
 
@@ -211,7 +214,9 @@ the latest reported successful login.
 ### Frontend integration
 
 - [x] React frontend with mock API, .NET adapter and unit tests (`frontend/tests`)
-- [~] End-to-end check of the frontend against the real backend (login was reported working after correcting the database connection; live member CRUD and graph rendering still need verification)
+- [x] Use backend relationship calculations in the default .NET frontend mode (adapter calls the per-member and pairwise relationship endpoints; it no longer imports the mock relationship algorithm)
+- [x] Display the origin-relative backend label on each D3 member node (chart consumes relationship results and includes labels in node text/title and details)
+- [~] End-to-end check of the frontend against the real backend (login was reported working; relationship endpoints were smoke-tested against PostgreSQL; browser rendering plus live member CRUD still need verification)
 
 ### Setup and diagnostics follow-up
 
@@ -221,9 +226,15 @@ the latest reported successful login.
 - [x] Correct the effective local database connection configuration; the user reported login working again
 - [x] Improve frontend diagnostics so non-JSON backend 5xx errors are not mislabeled as proxy connectivity failures
 - [x] Validate frontend after the error-handling change (114 tests passing; production build succeeds)
+- [x] Add backend relationship endpoints for all reachable relatives and a requested origin/destination pair; document them in `API_CONTRACT.md` and `FamilyTreeApi.http`
+- [x] Verify relationship endpoints against the local PostgreSQL-backed API (tree members, per-origin labels, and pairwise response returned successfully)
+- [~] Forward adoptive-path metadata through the C# traversal and API response (focused traversal test passes; live UI badge verification remains)
+- [~] Expose newly added relationship types in the backend API response (implementation is returned to the frontend; dedicated tests for the new labels remain)
 
 ## Remaining verification notes
 
-- A working login confirms that the frontend can reach the backend and that the configured database connection works for authentication. It does not by itself verify family-tree/member persistence, authorization boundaries, or D3 rendering against live data.
+- The frontend's default .NET adapter now gets relationship results from `FamilyRelationsIdentifier` via the backend; the frontend mock/demo adapter remains separate.
+- The relationship API was smoke-tested against persisted local data, but the latest expanded kinship labels still need focused regression tests and browser-level verification.
+- A working login confirms that the frontend can reach the backend and that the configured database connection works for authentication. It does not by itself verify authorization boundaries or all family-tree/member flows.
 - The default checked-in connection string targets database `postgres`, but a .NET user secret or `ConnectionStrings__DefaultConnection` environment variable can override it. Keep the connection string and any `psql -d` target aligned.
 - The app does not create the PostgreSQL database or initialize the full schema automatically.

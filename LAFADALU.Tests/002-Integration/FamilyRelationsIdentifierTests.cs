@@ -62,6 +62,131 @@ public class FamilyRelationsIdentifierTests {
         Assert.True(fromParent.IsAdoptive);
     }
 
+    [Fact]
+    public void Tree_IdentifiesGreatGreatGrandparentAuntUncleAndThirdCousin() {
+        var origin = NewMember(910001, GenderEnum.Male);
+        var parent1 = NewMember(910002, GenderEnum.Male);
+        var parent2 = NewMember(910003, GenderEnum.Male);
+        var parent3 = NewMember(910004, GenderEnum.Male);
+        var commonAncestor = NewMember(910005, GenderEnum.Male);
+        var collateralBranch = NewMember(910006, GenderEnum.Male);
+        var cousin1 = NewMember(910007, GenderEnum.Male);
+        var cousin2 = NewMember(910008, GenderEnum.Male);
+        var thirdCousin = NewMember(910009, GenderEnum.Female);
+
+        AddParentChild(parent1, origin);
+        AddParentChild(parent2, parent1);
+        AddParentChild(parent3, parent2);
+        AddParentChild(commonAncestor, parent3);
+        AddParentChild(commonAncestor, collateralBranch);
+        AddParentChild(collateralBranch, cousin1);
+        AddParentChild(cousin1, cousin2);
+        AddParentChild(cousin2, thirdCousin);
+
+        var results = new FamilyRelationsIdentifier().Tree(origin);
+
+        AssertRelationship(results, commonAncestor.Id, "Paternal Great-Great-Grandfather", 140);
+        AssertRelationship(results, collateralBranch.Id, "Paternal Great-Great-Uncle", 141);
+        AssertRelationship(results, thirdCousin.Id, "Paternal Third Cousin", 144);
+    }
+
+    [Theory]
+    [InlineData(GenderEnum.Male, "Great-Grandson", 3)]
+    [InlineData(GenderEnum.Female, "Great-Great-Granddaughter", 4)]
+    public void Tree_IdentifiesExtendedDescendants(
+        GenderEnum descendantGender,
+        string expectedRelationship,
+        int expectedLineage) {
+        var origin = NewMember(920001, GenderEnum.Male);
+        var child = NewMember(920002, GenderEnum.Male);
+        var grandchild = NewMember(920003, GenderEnum.Male);
+        var greatGrandchild = NewMember(920004, GenderEnum.Male);
+        var greatGreatGrandchild = NewMember(920005, descendantGender);
+
+        AddParentChild(origin, child);
+        AddParentChild(child, grandchild);
+        AddParentChild(grandchild, greatGrandchild);
+        AddParentChild(greatGrandchild, greatGreatGrandchild);
+
+        var results = new FamilyRelationsIdentifier().Tree(origin);
+
+        var descendant = expectedLineage == 3 ? greatGrandchild : greatGreatGrandchild;
+        AssertRelationship(results, descendant.Id, expectedRelationship, expectedLineage);
+    }
+
+    [Fact]
+    public void Tree_IdentifiesGreatGrandnephewAndGreatGrandniece() {
+        var father = NewMember(930001, GenderEnum.Male);
+        var mother = NewMember(930002, GenderEnum.Female);
+        var origin = NewMember(930003, GenderEnum.Female);
+        var sibling = NewMember(930004, GenderEnum.Male);
+        var nephew = NewMember(930005, GenderEnum.Male);
+        var grandnephew = NewMember(930006, GenderEnum.Male);
+        var greatGrandnephew = NewMember(930007, GenderEnum.Male);
+        var greatGrandniece = NewMember(930008, GenderEnum.Female);
+
+        AddParentChild(father, origin);
+        AddParentChild(mother, origin);
+        AddParentChild(father, sibling);
+        AddParentChild(mother, sibling);
+        AddParentChild(sibling, nephew);
+        AddParentChild(nephew, grandnephew);
+        AddParentChild(grandnephew, greatGrandnephew);
+        AddParentChild(grandnephew, greatGrandniece);
+
+        var results = new FamilyRelationsIdentifier().Tree(origin);
+
+        AssertRelationship(results, greatGrandnephew.Id, "Great-Grandnephew", 114);
+        AssertRelationship(results, greatGrandniece.Id, "Great-Grandniece", 114);
+    }
+
+    [Theory]
+    [InlineData(40, GenderEnum.Male, "Great-Great-Grandfather")]
+    [InlineData(240, GenderEnum.Female, "Maternal Great-Great-Grandmother")]
+    [InlineData(141, GenderEnum.Male, "Paternal Great-Great-Uncle")]
+    [InlineData(241, GenderEnum.Female, "Maternal Great-Great-Aunt")]
+    [InlineData(144, GenderEnum.Male, "Paternal Third Cousin")]
+    [InlineData(244, GenderEnum.Female, "Maternal Third Cousin")]
+    public void PrintRelationship_IdentifiesNewExtendedRelationshipTypes(
+        int lineage,
+        GenderEnum gender,
+        string expectedRelationship) {
+        var result = FamilyRelationsIdentifier.PrintRelationship(gender, lineage);
+
+        Assert.Equal(expectedRelationship, result);
+    }
+
+    private static FamilyMember NewMember(long id, GenderEnum gender) =>
+        new() {
+            Id = id,
+            Gender = gender,
+            FirstName = $"Test-{id}",
+            LastName = "Relationship"
+        };
+
+    private static void AddParentChild(FamilyMember parent, FamilyMember child) {
+        var relation = new ParentChild {
+            Parent = parent,
+            Child = child,
+            Type = ParentChildType.Biological
+        };
+        parent.Children.Add(relation);
+        child.Parents.Add(relation);
+    }
+
+    private static void AssertRelationship(
+        IReadOnlyList<FamilyRelationshipResult> relationships,
+        long memberId,
+        string expectedRelationship,
+        int expectedLineage) {
+        var relationship = Assert.Single(
+            relationships,
+            result => result.Person.Id == memberId);
+
+        Assert.Equal(expectedRelationship, relationship.Relationship);
+        Assert.Equal(expectedLineage, relationship.Lineage);
+    }
+
     /// <summary>
     /// Tests that Visited flags are reset when relationship traversal
     /// throws an exception.
@@ -184,7 +309,7 @@ public class FamilyRelationsIdentifierTests {
             "G2-3-F", "Paternal Aunt", 121);
 
         AssertRelationship(results,
-            "G2-4-M-Spouse", "Paternal Uncle-in-law", 1121);
+            "G2-4-M-Spouse", "Paternal Uncle (by marriage)", 1121);
     }
 
     /// <summary>
