@@ -490,68 +490,68 @@ ALTER TABLE public.users ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 --
 
 COPY public.family_member (id, family_tree_id, user_id, first_name, last_name, gender, birth_date, death_date, photo_url, biography, birth_visibility, death_visibility, photo_visibility, biography_visibility, is_archived, archived_at) FROM stdin;
-96	1	\N	G1-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-97	1	\N	G1-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-98	1	\N	G2-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-99	1	\N	G2-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-100	1	\N	G2-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-101	1	\N	G2-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-102	1	\N	G3-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-103	1	\N	G3-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-104	1	\N	G3-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-105	1	\N	G3-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-106	1	\N	G3-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-107	1	\N	G3-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-108	1	\N	G3-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-109	1	\N	G3-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-110	1	\N	G4-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-111	1	\N	G4-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-112	1	\N	G4-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-113	1	\N	G4-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-114	1	\N	G4-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-115	1	\N	G4-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-116	1	\N	G4-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-117	1	\N	G4-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-118	1	\N	G4-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-119	1	\N	G4-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-120	1	\N	G4-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-121	1	\N	G4-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-122	1	\N	G4-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-123	1	\N	G4-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-124	1	\N	G4-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-125	1	\N	G4-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-126	1	\N	G5-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-127	1	\N	G5-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-128	1	\N	G5-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-129	1	\N	G5-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-130	1	\N	G5-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-131	1	\N	G5-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-132	1	\N	G5-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-133	1	\N	G5-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-134	1	\N	G5-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-135	1	\N	G5-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-136	1	\N	G5-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-137	1	\N	G5-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-138	1	\N	G5-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-139	1	\N	G5-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-140	1	\N	G5-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-141	1	\N	G5-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-142	1	\N	G5-17-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-143	1	\N	G5-18-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-144	1	\N	G5-19-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-145	1	\N	G5-20-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-146	1	\N	G5-21-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-147	1	\N	G5-22-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-148	1	\N	G5-23-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-149	1	\N	G5-24-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-150	1	\N	G5-25-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-151	1	\N	G5-26-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-152	1	\N	G5-27-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-153	1	\N	G5-28-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-154	1	\N	G5-29-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-155	1	\N	G5-30-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-156	1	\N	G5-31-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-157	1	\N	G5-32-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+1	1	\N	G1-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+2	1	\N	G1-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+3	1	\N	G2-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+4	1	\N	G2-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+5	1	\N	G2-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+6	1	\N	G2-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+7	1	\N	G3-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+8	1	\N	G3-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+9	1	\N	G3-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+10	1	\N	G3-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+11	1	\N	G3-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+12	1	\N	G3-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+13	1	\N	G3-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+14	1	\N	G3-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+15	1	\N	G4-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+16	1	\N	G4-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+17	1	\N	G4-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+18	1	\N	G4-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+19	1	\N	G4-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+20	1	\N	G4-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+21	1	\N	G4-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+22	1	\N	G4-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+23	1	\N	G4-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+24	1	\N	G4-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+25	1	\N	G4-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+26	1	\N	G4-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+27	1	\N	G4-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+28	1	\N	G4-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+29	1	\N	G4-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+30	1	\N	G4-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+31	1	\N	G5-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+32	1	\N	G5-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+33	1	\N	G5-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+34	1	\N	G5-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+35	1	\N	G5-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+36	1	\N	G5-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+37	1	\N	G5-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+38	1	\N	G5-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+39	1	\N	G5-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+40	1	\N	G5-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+41	1	\N	G5-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+42	1	\N	G5-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+43	1	\N	G5-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+44	1	\N	G5-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+45	1	\N	G5-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+46	1	\N	G5-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+47	1	\N	G5-17-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+48	1	\N	G5-18-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+49	1	\N	G5-19-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+50	1	\N	G5-20-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+51	1	\N	G5-21-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+52	1	\N	G5-22-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+53	1	\N	G5-23-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+54	1	\N	G5-24-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+55	1	\N	G5-25-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+56	1	\N	G5-26-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+57	1	\N	G5-27-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+58	1	\N	G5-28-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+59	1	\N	G5-29-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+60	1	\N	G5-30-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+61	1	\N	G5-31-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+62	1	\N	G5-32-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
 \.
 
 
@@ -577,37 +577,37 @@ COPY public.invitations (id, tree_id, email, role, token_hash, created_by, creat
 --
 
 COPY public.marriages (spouse1_id, spouse2_id, date_married, date_divorced, family_tree_id) FROM stdin;
-96	97	\N	\N	1
-98	99	\N	\N	1
-100	101	\N	\N	1
-102	103	\N	\N	1
-104	105	\N	\N	1
-106	107	\N	\N	1
-108	109	\N	\N	1
-110	111	\N	\N	1
-112	113	\N	\N	1
-114	115	\N	\N	1
-116	117	\N	\N	1
-118	119	\N	\N	1
-120	121	\N	\N	1
-122	123	\N	\N	1
-124	125	\N	\N	1
-126	127	\N	\N	1
-128	129	\N	\N	1
-130	131	\N	\N	1
-132	133	\N	\N	1
-134	135	\N	\N	1
-136	137	\N	\N	1
-138	139	\N	\N	1
-140	141	\N	\N	1
-142	143	\N	\N	1
-144	145	\N	\N	1
-146	147	\N	\N	1
-148	149	\N	\N	1
-150	151	\N	\N	1
-152	153	\N	\N	1
-154	155	\N	\N	1
-156	157	\N	\N	1
+1	2	\N	\N	1
+3	4	\N	\N	1
+5	6	\N	\N	1
+7	8	\N	\N	1
+9	10	\N	\N	1
+11	12	\N	\N	1
+13	14	\N	\N	1
+15	16	\N	\N	1
+17	18	\N	\N	1
+19	20	\N	\N	1
+21	22	\N	\N	1
+23	24	\N	\N	1
+25	26	\N	\N	1
+27	28	\N	\N	1
+29	30	\N	\N	1
+31	32	\N	\N	1
+33	34	\N	\N	1
+35	36	\N	\N	1
+37	38	\N	\N	1
+39	40	\N	\N	1
+41	42	\N	\N	1
+43	44	\N	\N	1
+45	46	\N	\N	1
+47	48	\N	\N	1
+49	50	\N	\N	1
+51	52	\N	\N	1
+53	54	\N	\N	1
+55	56	\N	\N	1
+57	58	\N	\N	1
+59	60	\N	\N	1
+61	62	\N	\N	1
 \.
 
 
@@ -616,66 +616,66 @@ COPY public.marriages (spouse1_id, spouse2_id, date_married, date_divorced, fami
 --
 
 COPY public.parent_child (parent_id, child_id, type, family_tree_id) FROM stdin;
-96	98	biological	1
-97	98	biological	1
-96	100	biological	1
-97	100	biological	1
-98	102	biological	1
-99	102	biological	1
-98	104	biological	1
-99	104	biological	1
-100	106	biological	1
-101	106	biological	1
-100	108	biological	1
-101	108	biological	1
-102	110	biological	1
-103	110	biological	1
-102	112	biological	1
-103	112	biological	1
-104	114	biological	1
-105	114	biological	1
-104	116	biological	1
-105	116	biological	1
-106	118	biological	1
-107	118	biological	1
-106	120	biological	1
-107	120	biological	1
-108	122	biological	1
-109	122	biological	1
-108	124	biological	1
-109	124	biological	1
-110	126	biological	1
-111	126	biological	1
-110	128	biological	1
-111	128	biological	1
-112	130	biological	1
-113	130	biological	1
-112	132	biological	1
-113	132	biological	1
-114	134	biological	1
-115	134	biological	1
-114	136	biological	1
-115	136	biological	1
-116	138	biological	1
-117	138	biological	1
-116	140	biological	1
-117	140	biological	1
-118	142	biological	1
-119	142	biological	1
-118	144	biological	1
-119	144	biological	1
-120	146	biological	1
-121	146	biological	1
-120	148	biological	1
-121	148	biological	1
-122	150	biological	1
-123	150	biological	1
-122	152	biological	1
-123	152	biological	1
-124	154	biological	1
-125	154	biological	1
-124	156	biological	1
-125	156	biological	1
+1	3	biological	1
+2	3	biological	1
+1	5	biological	1
+2	5	biological	1
+3	7	biological	1
+4	7	biological	1
+3	9	biological	1
+4	9	biological	1
+5	11	biological	1
+6	11	biological	1
+5	13	biological	1
+6	13	biological	1
+7	15	biological	1
+8	15	biological	1
+7	17	biological	1
+8	17	biological	1
+9	19	biological	1
+10	19	biological	1
+9	21	biological	1
+10	21	biological	1
+11	23	biological	1
+12	23	biological	1
+11	25	biological	1
+12	25	biological	1
+13	27	biological	1
+14	27	biological	1
+13	29	biological	1
+14	29	biological	1
+15	31	biological	1
+16	31	biological	1
+15	33	biological	1
+16	33	biological	1
+17	35	biological	1
+18	35	biological	1
+17	37	biological	1
+18	37	biological	1
+19	39	biological	1
+20	39	biological	1
+19	41	biological	1
+20	41	biological	1
+21	43	biological	1
+22	43	biological	1
+21	45	biological	1
+22	45	biological	1
+23	47	biological	1
+24	47	biological	1
+23	49	biological	1
+24	49	biological	1
+25	51	biological	1
+26	51	biological	1
+25	53	biological	1
+26	53	biological	1
+27	55	biological	1
+28	55	biological	1
+27	57	biological	1
+28	57	biological	1
+29	59	biological	1
+30	59	biological	1
+29	61	biological	1
+30	61	biological	1
 \.
 
 
@@ -701,7 +701,7 @@ COPY public.users (id, first_name, last_name, email, password_hash, email_verifi
 -- Name: family_member_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.family_member_id_seq', 157, true);
+SELECT pg_catalog.setval('public.family_member_id_seq', 62, true);
 
 
 --

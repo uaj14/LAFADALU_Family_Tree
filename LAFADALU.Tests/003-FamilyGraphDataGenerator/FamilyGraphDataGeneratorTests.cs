@@ -338,16 +338,16 @@ public class FamilyGraphDataGeneratorTests {
 
         var graph = generator.Generate(loadedGraph);
 
-        // G2-1-M (98) is the father of G3-1-M (102).
+        // G2-1-M (3) is the father of G3-1-M (7).
         Assert.Contains(graph.Links, link =>
-            link.Source == 98 &&
-            link.Target == 102 &&
+            link.Source == 3 &&
+            link.Target == 7 &&
             link.Relationship == "Biological");
 
-        // G3-1-M (102) is the father of G4-1-M (110).
+        // G3-1-M (7) is the father of G4-1-M (15).
         Assert.Contains(graph.Links, link =>
-            link.Source == 102 &&
-            link.Target == 110 &&
+            link.Source == 7 &&
+            link.Target == 15 &&
             link.Relationship == "Biological");
     }
     [Fact]

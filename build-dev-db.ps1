@@ -89,7 +89,9 @@ SELECT
           'marriages_single_direct_relationship_trigger',
           'parent_child_z_acyclic_trigger'
       )
-      AND NOT tgisinternal)
+      AND NOT tgisinternal),
+    (SELECT min(id) FROM family_member WHERE family_tree_id = t.id),
+    (SELECT max(id) FROM family_member WHERE family_tree_id = t.id)
 FROM family_tree t;
 "@
     $row = & $psql -h $PgHost -p $Port -U $User -d $Database -tAF "|" -c $sql
@@ -98,7 +100,7 @@ FROM family_tree t;
     }
 
     $values = $row.Trim().Split("|")
-    if ($values.Count -ne 10) {
+    if ($values.Count -ne 12) {
         throw "Expected exactly one family tree in the restored fixture."
     }
 
@@ -113,6 +115,8 @@ FROM family_tree t;
         CreatorExists = [int]$values[7]
         Users = [int]$values[8]
         RelationshipTriggers = [int]$values[9]
+        FirstMemberId = [int]$values[10]
+        LastMemberId = [int]$values[11]
     }
 
     if ($actual.TreeCount -ne 1 -or
@@ -124,14 +128,17 @@ FROM family_tree t;
         $actual.Memberships -ne 1 -or
         $actual.CreatorExists -ne 1 -or
         $actual.Users -ne 1 -or
-        $actual.RelationshipTriggers -ne 3) {
-        throw "Restored fixture validation failed. Expected only tree 1 with 62 members, 60 parent links, 31 marriages, its creator/membership, and all relationship guards."
+        $actual.RelationshipTriggers -ne 3 -or
+        $actual.FirstMemberId -ne 1 -or
+        $actual.LastMemberId -ne 62) {
+        throw "Restored fixture validation failed. Expected only tree 1 with members 1-62, 60 parent links, 31 marriages, its creator/membership, and all relationship guards."
     }
 
     Write-Host ""
     Write-Host "Development database '$Database' is ready:"
     Write-Host "  Tree 1: $($actual.TreeName)"
     Write-Host "  Members: $($actual.Members)"
+    Write-Host "  Member IDs: $($actual.FirstMemberId)-$($actual.LastMemberId)"
     Write-Host "  Parent-child links: $($actual.ParentLinks)"
     Write-Host "  Marriages: $($actual.Marriages)"
     Write-Host "  Relationship guard triggers: $($actual.RelationshipTriggers)"
