@@ -361,6 +361,126 @@ public sealed class ApiEditingIntegrationTests {
         Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
     }
 
+    [Fact]
+    public async Task CreateParentLink_RejectsLinkThatWouldCreateCycle() {
+        await using var context = await CreateDbContextAsync();
+        var memberIds = await CreateParentChildChainAsync(context);
+        var controller = new TreeDataController(context);
+
+        try {
+            var result = await controller.CreateParentLink(
+                TestTreeId,
+                new CreateParentLinkRequest(
+                    memberIds[2],
+                    memberIds[0],
+                    ParentChildType.Biological),
+                CancellationToken.None);
+
+            var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+            Assert.Equal(
+                "This parent-child link would create a cycle in the family tree.",
+                conflict.Value);
+            Assert.Equal(2, await context.ParentChildren.CountAsync(link =>
+                link.FamilyTreeId == TestTreeId &&
+                memberIds.Contains(link.ParentId) &&
+                memberIds.Contains(link.ChildId)));
+        }
+        finally {
+            await RemoveParentChildChainAsync(context, memberIds);
+        }
+    }
+
+    [Fact]
+    public async Task CompatibilityEndpoint_RejectsParentChildCycle() {
+        await using var context = await CreateDbContextAsync();
+        var memberIds = await CreateParentChildChainAsync(context);
+        var controller = new ParentChildController(context);
+
+        try {
+            var result = await controller.PostParentChild(
+                new ParentChild {
+                    FamilyTreeId = TestTreeId,
+                    ParentId = memberIds[2],
+                    ChildId = memberIds[0],
+                    Type = ParentChildType.Biological
+                },
+                CancellationToken.None);
+
+            var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+            Assert.Equal(
+                "This parent-child link would create a cycle in the family tree.",
+                conflict.Value);
+        }
+        finally {
+            await RemoveParentChildChainAsync(context, memberIds);
+        }
+    }
+
+    [Fact]
+    public async Task Database_RejectsParentChildLinkThatWouldCreateCycle() {
+        await using var context = await CreateDbContextAsync();
+        var memberIds = await CreateParentChildChainAsync(context);
+
+        try {
+            var exception = await Assert.ThrowsAsync<PostgresException>(
+                () => context.Database.ExecuteSqlInterpolatedAsync(
+                    $"INSERT INTO public.parent_child (parent_id, child_id, type, family_tree_id) VALUES ({memberIds[2]}, {memberIds[0]}, 'biological'::public.parent_child_type, {TestTreeId})"));
+
+            Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+            Assert.Equal("parent_child_acyclic", exception.ConstraintName);
+        }
+        finally {
+            await RemoveParentChildChainAsync(context, memberIds);
+        }
+    }
+
+    private static async Task<long[]> CreateParentChildChainAsync(
+        FamilyTreeDbContext context) {
+        var members = Enumerable.Range(1, 3)
+            .Select(index => new FamilyMember {
+                FamilyTreeId = TestTreeId,
+                FirstName = $"CycleTest{Guid.NewGuid():N}",
+                LastName = $"Member{index}",
+                Gender = GenderEnum.Unspecified
+            })
+            .ToArray();
+        context.FamilyMembers.AddRange(members);
+        await context.SaveChangesAsync();
+
+        context.ParentChildren.AddRange(
+            new ParentChild {
+                FamilyTreeId = TestTreeId,
+                ParentId = members[0].Id,
+                ChildId = members[1].Id,
+                Type = ParentChildType.Biological
+            },
+            new ParentChild {
+                FamilyTreeId = TestTreeId,
+                ParentId = members[1].Id,
+                ChildId = members[2].Id,
+                Type = ParentChildType.Biological
+            });
+        await context.SaveChangesAsync();
+        return members.Select(member => member.Id).ToArray();
+    }
+
+    private static async Task RemoveParentChildChainAsync(
+        FamilyTreeDbContext context,
+        long[] memberIds) {
+        var links = await context.ParentChildren
+            .Where(link =>
+                memberIds.Contains(link.ParentId) ||
+                memberIds.Contains(link.ChildId))
+            .ToListAsync();
+        context.ParentChildren.RemoveRange(links);
+
+        var members = await context.FamilyMembers
+            .Where(member => memberIds.Contains(member.Id))
+            .ToListAsync();
+        context.FamilyMembers.RemoveRange(members);
+        await context.SaveChangesAsync();
+    }
+
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
         var configuration = TestDatabaseConfiguration.Build(applicationDirectory);

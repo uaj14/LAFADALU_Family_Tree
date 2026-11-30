@@ -465,6 +465,16 @@ public sealed class TreeDataController : ControllerBase
             return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
+        if (await ParentChildCycleRules.WouldCreateCycleAsync(
+                _context,
+                treeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
+        {
+            return Conflict(ParentChildCycleRules.CycleMessage);
+        }
+
         var link = new ParentChild
         {
             FamilyTreeId = treeId,
@@ -479,9 +489,12 @@ public sealed class TreeDataController : ControllerBase
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception)
-            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+            when (DirectRelationshipRules.IsParentChildConflict(exception))
         {
-            return Conflict(DirectRelationshipRules.ConflictMessage);
+            return Conflict(
+                ParentChildCycleRules.IsCycleViolation(exception)
+                    ? ParentChildCycleRules.CycleMessage
+                    : DirectRelationshipRules.ConflictMessage);
         }
 
         var response = new ParentLinkResponse(

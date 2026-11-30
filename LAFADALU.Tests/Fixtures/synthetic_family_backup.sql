@@ -232,6 +232,70 @@ $$;
 
 ALTER FUNCTION public.enforce_single_direct_relationship() OWNER TO postgres;
 
+--
+-- Name: enforce_acyclic_parent_child(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.enforce_acyclic_parent_child() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    old_parent_id bigint;
+    old_child_id bigint;
+    cycle_exists boolean;
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND NEW.parent_id = OLD.parent_id
+       AND NEW.child_id = OLD.child_id
+       AND NEW.family_tree_id = OLD.family_tree_id THEN
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        old_parent_id := OLD.parent_id;
+        old_child_id := OLD.child_id;
+    END IF;
+
+    PERFORM id
+    FROM public.family_tree
+    WHERE id = NEW.family_tree_id
+    FOR UPDATE;
+
+    WITH RECURSIVE descendants(member_id) AS (
+        SELECT NEW.child_id
+
+        UNION
+
+        SELECT parent_child.child_id
+        FROM descendants
+        JOIN public.parent_child AS parent_child
+          ON parent_child.family_tree_id = NEW.family_tree_id
+         AND parent_child.parent_id = descendants.member_id
+        WHERE (TG_OP <> 'UPDATE'
+               OR (parent_child.parent_id, parent_child.child_id)
+                  IS DISTINCT FROM (old_parent_id, old_child_id))
+    )
+    SELECT EXISTS (
+        SELECT 1
+        FROM descendants
+        WHERE member_id = NEW.parent_id
+    )
+    INTO cycle_exists;
+
+    IF cycle_exists THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '23514',
+            CONSTRAINT = 'parent_child_acyclic',
+            MESSAGE = 'This parent-child link would create a cycle in the family tree.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.enforce_acyclic_parent_child() OWNER TO postgres;
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -823,6 +887,12 @@ CREATE TRIGGER parent_child_same_tree_trigger BEFORE INSERT OR UPDATE ON public.
 --
 
 CREATE TRIGGER parent_child_single_direct_relationship_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.enforce_single_direct_relationship();
+
+--
+-- Name: parent_child parent_child_z_acyclic_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER parent_child_z_acyclic_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.enforce_acyclic_parent_child();
 
 --
 -- Name: marriages marriages_single_direct_relationship_trigger; Type: TRIGGER; Schema: public; Owner: postgres

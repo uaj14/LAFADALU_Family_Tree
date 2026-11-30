@@ -61,7 +61,7 @@ creating members with `"Unspecified"`.
 - `POST /api/trees/{treeId}/parent-links` accepts `parentId`, `childId`, and
   `type`. It returns `409 Conflict` if that pair already has any direct
   relationship, including a parent-child link in the opposite direction or a
-  marriage.
+  marriage, or if adding the link would create a parent-child cycle.
 - `DELETE /api/trees/{treeId}/parent-links/{parentId}/{childId}` deletes a
   composite-key parent-child link.
 - `GET /api/trees/{treeId}/marriages` lists marriages.
@@ -74,7 +74,8 @@ creating members with `"Unspecified"`.
 
 The previous table endpoints remain available for compatibility. Their list
 endpoints require a `treeId` query parameter; relationship item endpoints use
-both key values.
+both key values. Both parent-child creation endpoints reject links that would
+create a cycle and return `409 Conflict`.
 
 Relationship labels and lineage values come from the backend relationship
 engine. The frontend is responsible only for presenting those results.

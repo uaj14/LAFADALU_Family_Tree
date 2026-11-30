@@ -48,4 +48,8 @@ internal static class DirectRelationshipRules
                    or "uq_parent_child"
                    or "marriages_pair_unique");
     }
+
+    public static bool IsParentChildConflict(DbUpdateException exception) =>
+        IsRelationshipConflict(exception) ||
+        ParentChildCycleRules.IsCycleViolation(exception);
 }

@@ -31,6 +31,7 @@ replace `$databaseName` with the database from that connection string:
 $databaseName = "postgres"
 psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261128_add_unspecified_gender.sql
 psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261130_enforce_single_direct_relationship.sql
+psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261130_enforce_acyclic_parent_child.sql
 ```
 
 If you configure a different database name, make sure that database exists,
@@ -41,7 +42,10 @@ initialized it yourself. The first upgrade adds the `unspecified` label to the
 `gender` enum, which is needed when creating a person without selecting male
 or female. The second enforces that a member pair can have only one direct
 relationship. It refuses to install if existing data already violates the
-rule; resolve any reported conflicts before retrying. SQL files in
+rule; resolve any reported conflicts before retrying. The third upgrade
+prevents parent-child links from creating cycles. It reports but retains
+pre-existing cycles, so resolve any reported cycles separately if the database
+must be fully acyclic. SQL files in
 `LegacySchemas` are obsolete and should not be used to initialize the current
 database.
 

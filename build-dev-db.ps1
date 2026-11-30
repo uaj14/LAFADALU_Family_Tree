@@ -86,7 +86,8 @@ SELECT
       )
       AND tgname IN (
           'parent_child_single_direct_relationship_trigger',
-          'marriages_single_direct_relationship_trigger'
+          'marriages_single_direct_relationship_trigger',
+          'parent_child_z_acyclic_trigger'
       )
       AND NOT tgisinternal)
 FROM family_tree t;
@@ -123,8 +124,8 @@ FROM family_tree t;
         $actual.Memberships -ne 1 -or
         $actual.CreatorExists -ne 1 -or
         $actual.Users -ne 1 -or
-        $actual.RelationshipTriggers -ne 2) {
-        throw "Restored fixture validation failed. Expected only tree 1 with 62 members, 60 parent links, 31 marriages, and its creator/membership."
+        $actual.RelationshipTriggers -ne 3) {
+        throw "Restored fixture validation failed. Expected only tree 1 with 62 members, 60 parent links, 31 marriages, its creator/membership, and all relationship guards."
     }
 
     Write-Host ""
@@ -133,7 +134,7 @@ FROM family_tree t;
     Write-Host "  Members: $($actual.Members)"
     Write-Host "  Parent-child links: $($actual.ParentLinks)"
     Write-Host "  Marriages: $($actual.Marriages)"
-    Write-Host "  Direct-relationship triggers: $($actual.RelationshipTriggers)"
+    Write-Host "  Relationship guard triggers: $($actual.RelationshipTriggers)"
     Write-Host "  No other family trees are included."
 }
 finally {
