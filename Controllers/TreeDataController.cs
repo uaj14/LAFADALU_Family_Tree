@@ -4,6 +4,7 @@ using System.Security.Claims;
 using LAFADALU.Services;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
 using LAFADALU.Services.FamilyGraph;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -51,12 +52,8 @@ public sealed record TreeMemberResponse(
 /// <summary>Family tree details returned by the tree-scoped API.</summary>
 public sealed record TreeResponse(long Id, string Name, string? Description);
 
-/// <summary>
-/// Fields used to create a family tree. The creator is the signed-in user, never a value
-/// sent by the client, so a request cannot create a tree on someone else's behalf.
-/// </summary>
-public sealed record CreateTreeRequest
-{
+/// <summary>Fields used to create a family tree.</summary>
+public sealed record CreateTreeRequest {
     [Required, MaxLength(200)]
     public required string Name { get; init; }
 
@@ -160,6 +157,7 @@ public sealed record UpdateMarriageRequest(
 /// </summary>
 [ApiController]
 [Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 [Route("api/trees/{treeId:long}")]
 public sealed class TreeDataController : ControllerBase
 {
@@ -175,20 +173,20 @@ public sealed class TreeDataController : ControllerBase
     // Lists only the trees the signed-in user belongs to.
     [HttpGet("/api/trees")]
     [ProducesResponseType(typeof(IReadOnlyList<TreeResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetTrees(CancellationToken cancellationToken)
-    {
-        var userId = CurrentUserId;
+    public async Task<ActionResult<IReadOnlyList<TreeResponse>>> GetTrees(
+        CancellationToken cancellationToken) {
+        var userId = TreeMembership.GetUserId(User);
         if (userId is null)
             return Unauthorized();
 
-        var trees = await _context.UserFamilyTrees
+        var trees = await _context.FamilyTrees
             .AsNoTracking()
-            .Where(membership => membership.UserId == userId.Value)
-            .OrderBy(membership => membership.TreeId)
-            .Select(membership => new TreeResponse(
-                membership.Tree.Id,
-                membership.Tree.Name,
-                membership.Tree.Description))
+            .Where(tree => tree.Users.Any(user => user.Id == userId.Value))
+            .OrderBy(tree => tree.Id)
+            .Select(tree => new TreeResponse(
+                tree.Id,
+                tree.Name,
+                tree.Description))
             .ToListAsync(cancellationToken);
 
         return Ok(trees);
@@ -197,39 +195,29 @@ public sealed class TreeDataController : ControllerBase
     // Creates a private tree and makes the signed-in user its admin, in one transaction.
     [HttpPost("/api/trees")]
     [ProducesResponseType(typeof(TreeResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> CreateTree(
-        [FromBody] CreateTreeRequest request,
-        CancellationToken cancellationToken)
-    {
-        var userId = CurrentUserId;
-        if (userId is null)
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TreeResponse>> CreateTree(
+        CreateTreeRequest request,
+        CancellationToken cancellationToken) {
+        var userId = TreeMembership.GetUserId(User);
+        if (userId is null ||
+            !await _context.Users.AnyAsync(user => user.Id == userId.Value, cancellationToken))
             return Unauthorized();
-
-        var creator = await _context.Users.SingleOrDefaultAsync(
-            user => user.Id == userId.Value,
-            cancellationToken);
-        if (creator is null)
-            return Unauthorized();
-
-        if (creator.EmailVerifiedAt is null)
-            return StatusCode(StatusCodes.Status403Forbidden, new
-            {
-                error = "email_not_verified",
-                message = "Verify your email before creating a tree."
-            });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-
-        var tree = new FamilyTree
-        {
-            CreatedBy = creator.Id,
-            CreatedAt = DateTime.UtcNow,
+        var tree = new FamilyTree {
+            CreatedBy = userId.Value,
             Name = request.Name,
             Description = request.Description
         };
         _context.FamilyTrees.Add(tree);
         await _context.SaveChangesAsync(cancellationToken);
+        await TreeMembership.AddAdminAsync(
+            _context,
+            userId.Value,
+            tree.Id,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         _context.UserFamilyTrees.Add(new UserFamilyTree
         {
@@ -533,13 +521,24 @@ public sealed class TreeDataController : ControllerBase
             return NotFound();
         }
 
-        if (await _context.ParentChildren.AnyAsync(link =>
-                link.FamilyTreeId == treeId &&
-                link.ParentId == request.ParentId &&
-                link.ChildId == request.ChildId,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                treeId,
+                request.ParentId,
+                request.ChildId,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
+
+        if (await ParentChildCycleRules.WouldCreateCycleAsync(
+                _context,
+                treeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
+        {
+            return Conflict(ParentChildCycleRules.CycleMessage);
         }
 
         var link = new ParentChild
@@ -551,7 +550,18 @@ public sealed class TreeDataController : ControllerBase
         };
 
         _context.ParentChildren.Add(link);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsParentChildConflict(exception))
+        {
+            return Conflict(
+                ParentChildCycleRules.IsCycleViolation(exception)
+                    ? ParentChildCycleRules.CycleMessage
+                    : DirectRelationshipRules.ConflictMessage);
+        }
 
         return Created(
             $"/api/trees/{treeId}/parent-links",
@@ -663,13 +673,14 @@ public sealed class TreeDataController : ControllerBase
             return NotFound();
         }
 
-        if (await _context.Marriages.AnyAsync(marriage =>
-                marriage.FamilyTreeId == treeId &&
-                marriage.Spouse1Id == request.Spouse1Id &&
-                marriage.Spouse2Id == request.Spouse2Id,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                treeId,
+                request.Spouse1Id,
+                request.Spouse2Id,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
         var marriage = new Marriage
@@ -682,7 +693,15 @@ public sealed class TreeDataController : ControllerBase
         };
 
         _context.Marriages.Add(marriage);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
 
         return Created(
             $"/api/trees/{treeId}/marriages",

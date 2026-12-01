@@ -133,6 +133,7 @@ export default function TreeViewPage() {
 
       <div className="treeview-body">
         <FamilyTreeChart
+          key={treeId}
           ref={chartRef}
           layout={layout}
           relations={relations}

@@ -152,6 +152,150 @@ $$;
 
 ALTER FUNCTION public.validate_parent_child_tree() OWNER TO postgres;
 
+--
+-- Name: enforce_single_direct_relationship(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.enforce_single_direct_relationship() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    first_member_id bigint;
+    second_member_id bigint;
+    old_parent_id bigint;
+    old_child_id bigint;
+    relationship_exists boolean;
+BEGIN
+    IF TG_TABLE_NAME = 'parent_child' THEN
+        first_member_id := NEW.parent_id;
+        second_member_id := NEW.child_id;
+    ELSE
+        first_member_id := NEW.spouse1_id;
+        second_member_id := NEW.spouse2_id;
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'parent_child' THEN
+        old_parent_id := OLD.parent_id;
+        old_child_id := OLD.child_id;
+    END IF;
+
+    PERFORM member.id
+    FROM public.family_member AS member
+    WHERE member.family_tree_id = NEW.family_tree_id
+      AND member.id IN (first_member_id, second_member_id)
+    ORDER BY member.id
+    FOR UPDATE;
+
+    IF TG_TABLE_NAME = 'parent_child' THEN
+        SELECT EXISTS (
+            SELECT 1
+            FROM public.marriages AS marriage
+            WHERE marriage.family_tree_id = NEW.family_tree_id
+              AND (
+                    (marriage.spouse1_id = first_member_id AND marriage.spouse2_id = second_member_id)
+                 OR (marriage.spouse1_id = second_member_id AND marriage.spouse2_id = first_member_id)
+              )
+        ) OR EXISTS (
+            SELECT 1
+            FROM public.parent_child AS existing_link
+            WHERE existing_link.family_tree_id = NEW.family_tree_id
+              AND existing_link.parent_id = second_member_id
+              AND existing_link.child_id = first_member_id
+              AND (existing_link.parent_id, existing_link.child_id)
+                  IS DISTINCT FROM (old_parent_id, old_child_id)
+        )
+        INTO relationship_exists;
+    ELSE
+        SELECT EXISTS (
+            SELECT 1
+            FROM public.parent_child AS parent_link
+            WHERE parent_link.family_tree_id = NEW.family_tree_id
+              AND (
+                    (parent_link.parent_id = first_member_id AND parent_link.child_id = second_member_id)
+                 OR (parent_link.parent_id = second_member_id AND parent_link.child_id = first_member_id)
+              )
+        )
+        INTO relationship_exists;
+    END IF;
+
+    IF relationship_exists THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '23514',
+            CONSTRAINT = 'family_pair_single_relationship',
+            MESSAGE = 'Two family members can have only one direct relationship: parent-child or spouse.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.enforce_single_direct_relationship() OWNER TO postgres;
+
+--
+-- Name: enforce_acyclic_parent_child(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.enforce_acyclic_parent_child() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    old_parent_id bigint;
+    old_child_id bigint;
+    cycle_exists boolean;
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND NEW.parent_id = OLD.parent_id
+       AND NEW.child_id = OLD.child_id
+       AND NEW.family_tree_id = OLD.family_tree_id THEN
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        old_parent_id := OLD.parent_id;
+        old_child_id := OLD.child_id;
+    END IF;
+
+    PERFORM id
+    FROM public.family_tree
+    WHERE id = NEW.family_tree_id
+    FOR UPDATE;
+
+    WITH RECURSIVE descendants(member_id) AS (
+        SELECT NEW.child_id
+
+        UNION
+
+        SELECT parent_child.child_id
+        FROM descendants
+        JOIN public.parent_child AS parent_child
+          ON parent_child.family_tree_id = NEW.family_tree_id
+         AND parent_child.parent_id = descendants.member_id
+        WHERE (TG_OP <> 'UPDATE'
+               OR (parent_child.parent_id, parent_child.child_id)
+                  IS DISTINCT FROM (old_parent_id, old_child_id))
+    )
+    SELECT EXISTS (
+        SELECT 1
+        FROM descendants
+        WHERE member_id = NEW.parent_id
+    )
+    INTO cycle_exists;
+
+    IF cycle_exists THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '23514',
+            CONSTRAINT = 'parent_child_acyclic',
+            MESSAGE = 'This parent-child link would create a cycle in the family tree.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.enforce_acyclic_parent_child() OWNER TO postgres;
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -346,68 +490,68 @@ ALTER TABLE public.users ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 --
 
 COPY public.family_member (id, family_tree_id, user_id, first_name, last_name, gender, birth_date, death_date, photo_url, biography, birth_visibility, death_visibility, photo_visibility, biography_visibility, is_archived, archived_at) FROM stdin;
-96	2	\N	G1-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-97	2	\N	G1-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-98	2	\N	G2-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-99	2	\N	G2-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-100	2	\N	G2-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-101	2	\N	G2-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-102	2	\N	G3-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-103	2	\N	G3-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-104	2	\N	G3-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-105	2	\N	G3-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-106	2	\N	G3-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-107	2	\N	G3-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-108	2	\N	G3-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-109	2	\N	G3-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-110	2	\N	G4-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-111	2	\N	G4-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-112	2	\N	G4-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-113	2	\N	G4-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-114	2	\N	G4-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-115	2	\N	G4-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-116	2	\N	G4-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-117	2	\N	G4-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-118	2	\N	G4-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-119	2	\N	G4-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-120	2	\N	G4-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-121	2	\N	G4-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-122	2	\N	G4-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-123	2	\N	G4-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-124	2	\N	G4-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-125	2	\N	G4-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-126	2	\N	G5-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-127	2	\N	G5-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-128	2	\N	G5-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-129	2	\N	G5-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-130	2	\N	G5-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-131	2	\N	G5-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-132	2	\N	G5-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-133	2	\N	G5-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-134	2	\N	G5-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-135	2	\N	G5-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-136	2	\N	G5-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-137	2	\N	G5-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-138	2	\N	G5-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-139	2	\N	G5-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-140	2	\N	G5-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-141	2	\N	G5-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-142	2	\N	G5-17-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-143	2	\N	G5-18-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-144	2	\N	G5-19-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-145	2	\N	G5-20-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-146	2	\N	G5-21-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-147	2	\N	G5-22-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-148	2	\N	G5-23-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-149	2	\N	G5-24-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-150	2	\N	G5-25-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-151	2	\N	G5-26-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-152	2	\N	G5-27-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-153	2	\N	G5-28-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-154	2	\N	G5-29-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-155	2	\N	G5-30-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-156	2	\N	G5-31-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
-157	2	\N	G5-32-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+1	1	\N	G1-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+2	1	\N	G1-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+3	1	\N	G2-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+4	1	\N	G2-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+5	1	\N	G2-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+6	1	\N	G2-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+7	1	\N	G3-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+8	1	\N	G3-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+9	1	\N	G3-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+10	1	\N	G3-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+11	1	\N	G3-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+12	1	\N	G3-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+13	1	\N	G3-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+14	1	\N	G3-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+15	1	\N	G4-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+16	1	\N	G4-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+17	1	\N	G4-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+18	1	\N	G4-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+19	1	\N	G4-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+20	1	\N	G4-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+21	1	\N	G4-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+22	1	\N	G4-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+23	1	\N	G4-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+24	1	\N	G4-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+25	1	\N	G4-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+26	1	\N	G4-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+27	1	\N	G4-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+28	1	\N	G4-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+29	1	\N	G4-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+30	1	\N	G4-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+31	1	\N	G5-1-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+32	1	\N	G5-2-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+33	1	\N	G5-3-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+34	1	\N	G5-4-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+35	1	\N	G5-5-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+36	1	\N	G5-6-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+37	1	\N	G5-7-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+38	1	\N	G5-8-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+39	1	\N	G5-9-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+40	1	\N	G5-10-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+41	1	\N	G5-11-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+42	1	\N	G5-12-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+43	1	\N	G5-13-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+44	1	\N	G5-14-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+45	1	\N	G5-15-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+46	1	\N	G5-16-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+47	1	\N	G5-17-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+48	1	\N	G5-18-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+49	1	\N	G5-19-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+50	1	\N	G5-20-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+51	1	\N	G5-21-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+52	1	\N	G5-22-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+53	1	\N	G5-23-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+54	1	\N	G5-24-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+55	1	\N	G5-25-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+56	1	\N	G5-26-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+57	1	\N	G5-27-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+58	1	\N	G5-28-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+59	1	\N	G5-29-M	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+60	1	\N	G5-30-F-Spouse	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+61	1	\N	G5-31-F	Synthetic Test	female	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
+62	1	\N	G5-32-M-Spouse	Synthetic Test	male	\N	\N	\N	\N	all_members	all_members	all_members	all_members	f	\N
 \.
 
 
@@ -416,7 +560,7 @@ COPY public.family_member (id, family_tree_id, user_id, first_name, last_name, g
 --
 
 COPY public.family_tree (id, name, description, created_by, created_at) FROM stdin;
-2	Synthetic Family Test	Five-generation synthetic family tree for integration testing.	5	2026-11-04 11:49:53.956993-05
+1	Synthetic Family Test	Five-generation synthetic family tree for integration testing.	1	2026-11-04 11:49:53.956993-05
 \.
 
 
@@ -433,37 +577,37 @@ COPY public.invitations (id, tree_id, email, role, token_hash, created_by, creat
 --
 
 COPY public.marriages (spouse1_id, spouse2_id, date_married, date_divorced, family_tree_id) FROM stdin;
-96	97	\N	\N	2
-98	99	\N	\N	2
-100	101	\N	\N	2
-102	103	\N	\N	2
-104	105	\N	\N	2
-106	107	\N	\N	2
-108	109	\N	\N	2
-110	111	\N	\N	2
-112	113	\N	\N	2
-114	115	\N	\N	2
-116	117	\N	\N	2
-118	119	\N	\N	2
-120	121	\N	\N	2
-122	123	\N	\N	2
-124	125	\N	\N	2
-126	127	\N	\N	2
-128	129	\N	\N	2
-130	131	\N	\N	2
-132	133	\N	\N	2
-134	135	\N	\N	2
-136	137	\N	\N	2
-138	139	\N	\N	2
-140	141	\N	\N	2
-142	143	\N	\N	2
-144	145	\N	\N	2
-146	147	\N	\N	2
-148	149	\N	\N	2
-150	151	\N	\N	2
-152	153	\N	\N	2
-154	155	\N	\N	2
-156	157	\N	\N	2
+1	2	\N	\N	1
+3	4	\N	\N	1
+5	6	\N	\N	1
+7	8	\N	\N	1
+9	10	\N	\N	1
+11	12	\N	\N	1
+13	14	\N	\N	1
+15	16	\N	\N	1
+17	18	\N	\N	1
+19	20	\N	\N	1
+21	22	\N	\N	1
+23	24	\N	\N	1
+25	26	\N	\N	1
+27	28	\N	\N	1
+29	30	\N	\N	1
+31	32	\N	\N	1
+33	34	\N	\N	1
+35	36	\N	\N	1
+37	38	\N	\N	1
+39	40	\N	\N	1
+41	42	\N	\N	1
+43	44	\N	\N	1
+45	46	\N	\N	1
+47	48	\N	\N	1
+49	50	\N	\N	1
+51	52	\N	\N	1
+53	54	\N	\N	1
+55	56	\N	\N	1
+57	58	\N	\N	1
+59	60	\N	\N	1
+61	62	\N	\N	1
 \.
 
 
@@ -472,66 +616,66 @@ COPY public.marriages (spouse1_id, spouse2_id, date_married, date_divorced, fami
 --
 
 COPY public.parent_child (parent_id, child_id, type, family_tree_id) FROM stdin;
-96	98	biological	2
-97	98	biological	2
-96	100	biological	2
-97	100	biological	2
-98	102	biological	2
-99	102	biological	2
-98	104	biological	2
-99	104	biological	2
-100	106	biological	2
-101	106	biological	2
-100	108	biological	2
-101	108	biological	2
-102	110	biological	2
-103	110	biological	2
-102	112	biological	2
-103	112	biological	2
-104	114	biological	2
-105	114	biological	2
-104	116	biological	2
-105	116	biological	2
-106	118	biological	2
-107	118	biological	2
-106	120	biological	2
-107	120	biological	2
-108	122	biological	2
-109	122	biological	2
-108	124	biological	2
-109	124	biological	2
-110	126	biological	2
-111	126	biological	2
-110	128	biological	2
-111	128	biological	2
-112	130	biological	2
-113	130	biological	2
-112	132	biological	2
-113	132	biological	2
-114	134	biological	2
-115	134	biological	2
-114	136	biological	2
-115	136	biological	2
-116	138	biological	2
-117	138	biological	2
-116	140	biological	2
-117	140	biological	2
-118	142	biological	2
-119	142	biological	2
-118	144	biological	2
-119	144	biological	2
-120	146	biological	2
-121	146	biological	2
-120	148	biological	2
-121	148	biological	2
-122	150	biological	2
-123	150	biological	2
-122	152	biological	2
-123	152	biological	2
-124	154	biological	2
-125	154	biological	2
-124	156	biological	2
-125	156	biological	2
+1	3	biological	1
+2	3	biological	1
+1	5	biological	1
+2	5	biological	1
+3	7	biological	1
+4	7	biological	1
+3	9	biological	1
+4	9	biological	1
+5	11	biological	1
+6	11	biological	1
+5	13	biological	1
+6	13	biological	1
+7	15	biological	1
+8	15	biological	1
+7	17	biological	1
+8	17	biological	1
+9	19	biological	1
+10	19	biological	1
+9	21	biological	1
+10	21	biological	1
+11	23	biological	1
+12	23	biological	1
+11	25	biological	1
+12	25	biological	1
+13	27	biological	1
+14	27	biological	1
+13	29	biological	1
+14	29	biological	1
+15	31	biological	1
+16	31	biological	1
+15	33	biological	1
+16	33	biological	1
+17	35	biological	1
+18	35	biological	1
+17	37	biological	1
+18	37	biological	1
+19	39	biological	1
+20	39	biological	1
+19	41	biological	1
+20	41	biological	1
+21	43	biological	1
+22	43	biological	1
+21	45	biological	1
+22	45	biological	1
+23	47	biological	1
+24	47	biological	1
+23	49	biological	1
+24	49	biological	1
+25	51	biological	1
+26	51	biological	1
+25	53	biological	1
+26	53	biological	1
+27	55	biological	1
+28	55	biological	1
+27	57	biological	1
+28	57	biological	1
+29	59	biological	1
+30	59	biological	1
+29	61	biological	1
+30	61	biological	1
 \.
 
 
@@ -540,7 +684,7 @@ COPY public.parent_child (parent_id, child_id, type, family_tree_id) FROM stdin;
 --
 
 COPY public.user_family_tree (user_id, tree_id, role) FROM stdin;
-5	2	admin
+1	1	admin
 \.
 
 
@@ -549,8 +693,7 @@ COPY public.user_family_tree (user_id, tree_id, role) FROM stdin;
 --
 
 COPY public.users (id, first_name, last_name, email, password_hash, email_verified_at) FROM stdin;
-1	Test	Owner	jfk.test@example.com	TEST_ONLY_NOT_A_REAL_PASSWORD_HASH	\N
-5	Test	User	familytree.test@example.com	pass	\N
+1	Test	User	test@test.ca	AQAAAAIAAYagAAAAEFE+aDqflJAGSyW0s++IVnnCcklh0sIkRQGI3dkPawbBIQdEC4+H7b+sQU3CvMkD3A==	\N
 \.
 
 
@@ -558,14 +701,14 @@ COPY public.users (id, first_name, last_name, email, password_hash, email_verifi
 -- Name: family_member_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.family_member_id_seq', 157, true);
+SELECT pg_catalog.setval('public.family_member_id_seq', 62, true);
 
 
 --
 -- Name: family_tree_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.family_tree_id_seq', 2, true);
+SELECT pg_catalog.setval('public.family_tree_id_seq', 1, true);
 
 
 --
@@ -579,7 +722,7 @@ SELECT pg_catalog.setval('public.invitations_id_seq', 1, false);
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 5, true);
+SELECT pg_catalog.setval('public.users_id_seq', 1, true);
 
 
 --
@@ -739,6 +882,23 @@ CREATE TRIGGER family_member_archive_trigger BEFORE INSERT OR UPDATE ON public.f
 
 CREATE TRIGGER parent_child_same_tree_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.validate_parent_child_tree();
 
+--
+-- Name: parent_child parent_child_single_direct_relationship_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER parent_child_single_direct_relationship_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.enforce_single_direct_relationship();
+
+--
+-- Name: parent_child parent_child_z_acyclic_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER parent_child_z_acyclic_trigger BEFORE INSERT OR UPDATE ON public.parent_child FOR EACH ROW EXECUTE FUNCTION public.enforce_acyclic_parent_child();
+
+--
+-- Name: marriages marriages_single_direct_relationship_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER marriages_single_direct_relationship_trigger BEFORE INSERT OR UPDATE ON public.marriages FOR EACH ROW EXECUTE FUNCTION public.enforce_single_direct_relationship();
 
 --
 -- Name: family_member family_member_family_tree_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres

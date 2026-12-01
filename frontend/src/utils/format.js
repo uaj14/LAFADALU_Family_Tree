@@ -49,5 +49,6 @@ export const CATEGORY_LABEL = {
   niece_nephew: 'Nieces and nephews',
   cousin: 'Cousins',
   in_law: 'In-laws',
+  other: 'Other relationships',
 }
-export const CATEGORY_ORDER = ['spouse', 'parent', 'child', 'sibling', 'grandparent', 'grandchild', 'aunt_uncle', 'niece_nephew', 'cousin', 'in_law']
+export const CATEGORY_ORDER = ['spouse', 'parent', 'child', 'sibling', 'grandparent', 'grandchild', 'aunt_uncle', 'niece_nephew', 'cousin', 'in_law', 'other']

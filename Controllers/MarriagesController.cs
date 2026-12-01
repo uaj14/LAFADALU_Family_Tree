@@ -1,5 +1,7 @@
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +9,8 @@ namespace LafadaluFamilyTree.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 public sealed class MarriagesController : ControllerBase
 {
     private readonly FamilyTreeDbContext _context;
@@ -93,12 +97,14 @@ public sealed class MarriagesController : ControllerBase
         if (request.Spouse1Id == request.Spouse2Id || activeMemberCount != 2)
             return NotFound("Both spouses must be active members of the specified tree.");
 
-        if (await _context.Marriages.AnyAsync(marriage =>
-                marriage.Spouse1Id == request.Spouse1Id &&
-                marriage.Spouse2Id == request.Spouse2Id,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                request.FamilyTreeId,
+                request.Spouse1Id,
+                request.Spouse2Id,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
         var marriageToCreate = new Marriage
@@ -110,7 +116,15 @@ public sealed class MarriagesController : ControllerBase
             DateDivorced = request.DateDivorced
         };
         _context.Marriages.Add(marriageToCreate);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
 
         return CreatedAtAction(
             nameof(GetMarriage),

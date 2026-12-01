@@ -1,14 +1,23 @@
 using LafadaluFamilyTree.Controllers;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using LAFADALU.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
+using System.Security.Claims;
 
 namespace LAFADALU.Tests.ApiEditing;
 
 public sealed class ApiEditingIntegrationTests {
-    private const long TestTreeId = 2;
+    private const long TestTreeId = 1;
 
     [Fact]
     public async Task TreeEndpoints_CreateReadUpdateAndDeleteTree() {
@@ -18,12 +27,18 @@ public sealed class ApiEditingIntegrationTests {
             .Select(user => user.Id)
             .FirstAsync();
         var controller = new TreeDataController(context);
+        controller.ControllerContext = new ControllerContext {
+            HttpContext = new DefaultHttpContext {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, creatorId.ToString())],
+                    "test"))
+            }
+        };
         long? createdTreeId = null;
 
         try {
             var createResult = await controller.CreateTree(
                 new CreateTreeRequest {
-                    CreatedBy = creatorId,
                     Name = "API tree CRUD integration test",
                     Description = "Temporary tree used to verify tree CRUD endpoints"
                 },
@@ -31,6 +46,10 @@ public sealed class ApiEditingIntegrationTests {
             var created = Assert.IsType<TreeResponse>(
                 Assert.IsType<CreatedResult>(createResult.Result).Value);
             createdTreeId = created.Id;
+            var adminMembershipCount = await context.Database.SqlQuery<int>(
+                $"""SELECT count(*)::int AS "Value" FROM public.user_family_tree WHERE user_id = {creatorId} AND tree_id = {created.Id} AND role = 'admin'""")
+                .SingleAsync();
+            Assert.Equal(1, adminMembershipCount);
 
             var readResult = await controller.GetTree(
                 created.Id,
@@ -61,6 +80,263 @@ public sealed class ApiEditingIntegrationTests {
                 Assert.IsType<NoContentResult>(deleteResult);
             }
         }
+    }
+
+    [Fact]
+    public async Task TreeAuthorization_RequiresMembershipAndEnforcesRoles() {
+        await using var context = await CreateDbContextAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var filter = new TreeMembershipAuthorizationFilter(context);
+
+        var nonmemberController = new TreeDataController(context) {
+            ControllerContext = new ControllerContext {
+                HttpContext = new DefaultHttpContext {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.NameIdentifier, "999999")],
+                        "test"))
+                }
+            }
+        };
+        var nonmemberTrees = await nonmemberController.GetTrees(CancellationToken.None);
+        Assert.Empty(
+            Assert.IsType<OkObjectResult>(nonmemberTrees.Result).Value
+                as IReadOnlyList<TreeResponse> ?? []);
+
+        async Task<FilterOutcome> AuthorizeAsync(long userId, string action, string method) {
+            var httpContext = new DefaultHttpContext {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                    "test"))
+            };
+            httpContext.Request.Method = method;
+            var routeData = new RouteData();
+            routeData.Values["action"] = action;
+            routeData.Values["treeId"] = TestTreeId.ToString();
+            var actionContext = new ActionContext(httpContext, routeData, new ActionDescriptor());
+            var controller = new TreeDataController(context);
+            var filters = new List<IFilterMetadata>();
+            var executingContext = new ActionExecutingContext(
+                actionContext,
+                filters,
+                new Dictionary<string, object?> { ["treeId"] = TestTreeId },
+                controller);
+            var nextCalled = false;
+            ActionExecutionDelegate next = () => {
+                nextCalled = true;
+                return Task.FromResult(new ActionExecutedContext(
+                    actionContext,
+                    filters,
+                    controller));
+            };
+
+            await filter.OnActionExecutionAsync(executingContext, next);
+            return new FilterOutcome(executingContext.Result, nextCalled);
+        }
+
+        var nonmember = await AuthorizeAsync(999999, "GetTree", "GET");
+        Assert.IsType<NotFoundResult>(nonmember.Result);
+        Assert.False(nonmember.NextCalled);
+
+        var foreignMemberId = await context.FamilyMembers
+            .Where(member => member.FamilyTreeId == 2)
+            .Select(member => member.Id)
+            .FirstAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM public.user_family_tree WHERE user_id = 1 AND tree_id = 2");
+        var foreignTreeContext = new DefaultHttpContext {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "1")],
+                "test"))
+        };
+        foreignTreeContext.Request.Method = "PUT";
+        var foreignRoute = new RouteData();
+        foreignRoute.Values["action"] = "PutFamilyMember";
+        foreignRoute.Values["id"] = foreignMemberId.ToString();
+        var foreignAction = new ActionContext(foreignTreeContext, foreignRoute, new ActionDescriptor());
+        var legacyMembersController = new FamilyMembersController(context);
+        var foreignExecutingContext = new ActionExecutingContext(
+            foreignAction,
+            [],
+            new Dictionary<string, object?> {
+                ["id"] = foreignMemberId,
+                ["request"] = new FamilyMember { FamilyTreeId = TestTreeId }
+            },
+            legacyMembersController);
+        var foreignNextCalled = false;
+        await filter.OnActionExecutionAsync(
+            foreignExecutingContext,
+            () => {
+                foreignNextCalled = true;
+                return Task.FromResult(new ActionExecutedContext(
+                    foreignAction,
+                    [],
+                    legacyMembersController));
+            });
+        Assert.IsType<NotFoundResult>(foreignExecutingContext.Result);
+        Assert.False(foreignNextCalled);
+
+        foreach (var role in new[] { "viewer", "editor", "admin" }) {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE public.user_family_tree SET role = {role}::public.tree_role WHERE user_id = 1 AND tree_id = {TestTreeId}");
+
+            var read = await AuthorizeAsync(1, "GetTree", "GET");
+            Assert.Null(read.Result);
+            Assert.True(read.NextCalled);
+
+            var write = await AuthorizeAsync(1, "UpdateMember", "PUT");
+            if (role == "viewer") {
+                Assert.IsType<ForbidResult>(write.Result);
+                Assert.False(write.NextCalled);
+            }
+            else {
+                Assert.Null(write.Result);
+                Assert.True(write.NextCalled);
+            }
+
+            var deleteTree = await AuthorizeAsync(1, "DeleteTree", "DELETE");
+            if (role == "admin") {
+                Assert.Null(deleteTree.Result);
+                Assert.True(deleteTree.NextCalled);
+            }
+            else {
+                Assert.IsType<ForbidResult>(deleteTree.Result);
+                Assert.False(deleteTree.NextCalled);
+            }
+        }
+
+        Assert.All(
+            new[] {
+                typeof(TreeDataController),
+                typeof(FamilyGraphController),
+                typeof(FamilyTreesController),
+                typeof(FamilyMembersController),
+                typeof(ParentChildController),
+                typeof(MarriagesController)
+            },
+            controllerType => {
+                Assert.NotNull(controllerType.GetCustomAttributes(
+                    typeof(AuthorizeAttribute),
+                    inherit: true).SingleOrDefault());
+                Assert.NotNull(controllerType.GetCustomAttributes(
+                    typeof(ServiceFilterAttribute),
+                    inherit: true).SingleOrDefault());
+            });
+    }
+
+    private sealed record FilterOutcome(IActionResult? Result, bool NextCalled);
+
+    [Fact]
+    public async Task TestUser_HasExpectedCredentialsAndOwnsTestTree() {
+        await using var context = await CreateDbContextAsync();
+        var user = await context.Users.SingleAsync(candidate => candidate.Id == 1);
+        var tree = await context.FamilyTrees.SingleAsync(candidate => candidate.Id == TestTreeId);
+        var adminMembershipCount = await context.Database.SqlQuery<int>(
+            $"""SELECT count(*)::int AS "Value" FROM public.user_family_tree WHERE user_id = {user.Id} AND tree_id = {TestTreeId} AND role = 'admin'""")
+            .SingleAsync();
+
+        Assert.Equal("test@test.ca", user.Email);
+        Assert.True(new PasswordService().Verify(user, "pass"));
+        Assert.Equal(user.Id, tree.CreatedBy);
+        Assert.Equal(1, adminMembershipCount);
+    }
+
+    [Fact]
+    public async Task TreeTwo_ContainsFamilyCopiesAndSpecifiedCrossFamilyLinks() {
+        await using var context = await CreateDbContextAsync();
+        const long treeId = 2;
+
+        var members = await context.FamilyMembers
+            .Where(member => member.FamilyTreeId == treeId)
+            .ToListAsync();
+        var parentLinks = await context.ParentChildren
+            .Where(link => link.FamilyTreeId == treeId)
+            .ToListAsync();
+        var marriages = await context.Marriages
+            .Where(marriage => marriage.FamilyTreeId == treeId)
+            .ToListAsync();
+        var tree = await context.FamilyTrees.SingleAsync(candidate => candidate.Id == treeId);
+        var membersById = members.ToDictionary(member => member.Id);
+        var familyNamesById = members.ToDictionary(member => member.Id, member => member.LastName);
+
+        Assert.Equal(124, members.Count);
+        Assert.Equal(62, members.Count(member => member.LastName == "Family1"));
+        Assert.Equal(62, members.Count(member => member.LastName == "Family2"));
+        Assert.Equal(
+            members.Where(member => member.LastName == "Family1")
+                .Select(member => member.FirstName)
+                .Order(),
+            members.Where(member => member.LastName == "Family2")
+                .Select(member => member.FirstName)
+                .Order());
+        Assert.Equal(62, parentLinks.Count(link =>
+            familyNamesById[link.ParentId] == "Family1"));
+        Assert.Equal(60, parentLinks.Count(link =>
+            familyNamesById[link.ParentId] == "Family2"));
+        Assert.Equal(122, parentLinks.Count);
+        Assert.Equal(31, marriages.Count(marriage =>
+            familyNamesById[marriage.Spouse1Id] == "Family1"));
+        Assert.Equal(62, marriages.Count);
+        Assert.Equal(1, tree.CreatedBy);
+
+        var crossFamilyLinks = parentLinks
+            .Where(link => familyNamesById[link.ParentId] != familyNamesById[link.ChildId])
+            .ToList();
+        Assert.Equal(2, crossFamilyLinks.Count);
+        var crossFamilyRelationships = crossFamilyLinks
+            .Select(link =>
+                $"{membersById[link.ParentId].FirstName}>{membersById[link.ChildId].FirstName}:{link.Type}")
+            .Order()
+            .ToArray();
+        Assert.Equal(
+            new[] {
+                "G4-15-F>G5-2-F-Spouse:Biological",
+                "G4-16-M-Spouse>G5-2-F-Spouse:Biological"
+            },
+            crossFamilyRelationships);
+        Assert.All(parentLinks.Except(crossFamilyLinks), link =>
+            Assert.Equal(familyNamesById[link.ParentId], familyNamesById[link.ChildId]));
+        Assert.All(marriages, marriage =>
+            Assert.Equal(familyNamesById[marriage.Spouse1Id], familyNamesById[marriage.Spouse2Id]));
+
+        var family1ParentLinks = parentLinks
+            .Where(link =>
+                familyNamesById[link.ParentId] == "Family1" &&
+                familyNamesById[link.ChildId] == "Family1")
+            .Select(link =>
+                $"{membersById[link.ParentId].FirstName}>{membersById[link.ChildId].FirstName}:{link.Type}")
+            .Order()
+            .ToArray();
+        var family2ParentLinks = parentLinks
+            .Where(link =>
+                familyNamesById[link.ParentId] == "Family2" &&
+                familyNamesById[link.ChildId] == "Family2")
+            .Select(link =>
+                $"{membersById[link.ParentId].FirstName}>{membersById[link.ChildId].FirstName}:{link.Type}")
+            .Order()
+            .ToArray();
+        Assert.Equal(family1ParentLinks, family2ParentLinks);
+
+        static string MarriageSignature(
+            Marriage marriage,
+            IReadOnlyDictionary<long, FamilyMember> membersById) {
+            var firstName1 = membersById[marriage.Spouse1Id].FirstName;
+            var firstName2 = membersById[marriage.Spouse2Id].FirstName;
+            return string.CompareOrdinal(firstName1, firstName2) < 0
+                ? $"{firstName1}|{firstName2}"
+                : $"{firstName2}|{firstName1}";
+        }
+
+        var family1Marriages = marriages
+            .Where(marriage => familyNamesById[marriage.Spouse1Id] == "Family1")
+            .Select(marriage => MarriageSignature(marriage, membersById))
+            .Order()
+            .ToArray();
+        var family2Marriages = marriages
+            .Where(marriage => familyNamesById[marriage.Spouse1Id] == "Family2")
+            .Select(marriage => MarriageSignature(marriage, membersById))
+            .Order()
+            .ToArray();
+        Assert.Equal(family1Marriages, family2Marriages);
     }
 
     [Fact]
@@ -226,6 +502,258 @@ public sealed class ApiEditingIntegrationTests {
 
             Assert.IsType<OkObjectResult>(restored.Result);
         }
+    }
+
+    [Fact]
+    public async Task CreateParentLink_RejectsPairAlreadyMarriedInEitherDirection() {
+        await using var context = await CreateDbContextAsync();
+        var marriage = await context.Marriages
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.Spouse1Id)
+            .ThenBy(candidate => candidate.Spouse2Id)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+
+        var forward = await controller.CreateParentLink(
+            TestTreeId,
+            new CreateParentLinkRequest(
+                marriage.Spouse1Id,
+                marriage.Spouse2Id,
+                ParentChildType.Biological),
+            CancellationToken.None);
+        var reverse = await controller.CreateParentLink(
+            TestTreeId,
+            new CreateParentLinkRequest(
+                marriage.Spouse2Id,
+                marriage.Spouse1Id,
+                ParentChildType.Biological),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(forward.Result);
+        Assert.IsType<ConflictObjectResult>(reverse.Result);
+    }
+
+    [Fact]
+    public async Task CreateMarriage_RejectsPairAlreadyParentAndChildInEitherDirection() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+
+        var forward = await controller.CreateMarriage(
+            TestTreeId,
+            new CreateMarriageRequest(
+                parentLink.ParentId,
+                parentLink.ChildId,
+                null,
+                null),
+            CancellationToken.None);
+        var reverse = await controller.CreateMarriage(
+            TestTreeId,
+            new CreateMarriageRequest(
+                parentLink.ChildId,
+                parentLink.ParentId,
+                null,
+                null),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(forward.Result);
+        Assert.IsType<ConflictObjectResult>(reverse.Result);
+    }
+
+    [Fact]
+    public async Task CreateParentLink_RejectsExistingParentChildPairInReverseDirection() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+        var controller = new TreeDataController(context);
+
+        var result = await controller.CreateParentLink(
+            TestTreeId,
+            new CreateParentLinkRequest(
+                parentLink.ChildId,
+                parentLink.ParentId,
+                ParentChildType.Biological),
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Database_RejectsMarriageForExistingParentChildPair() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO public.marriages (spouse1_id, spouse2_id, family_tree_id) VALUES ({parentLink.ChildId}, {parentLink.ParentId}, {TestTreeId})"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
+    }
+
+    [Fact]
+    public async Task Database_RejectsParentChildPairForExistingMarriage() {
+        await using var context = await CreateDbContextAsync();
+        var marriage = await context.Marriages
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.Spouse1Id)
+            .ThenBy(candidate => candidate.Spouse2Id)
+            .FirstAsync();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO public.parent_child (parent_id, child_id, type, family_tree_id) VALUES ({marriage.Spouse2Id}, {marriage.Spouse1Id}, 'biological'::public.parent_child_type, {TestTreeId})"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
+    }
+
+    [Fact]
+    public async Task Database_RejectsParentChildPairInReverseDirection() {
+        await using var context = await CreateDbContextAsync();
+        var parentLink = await context.ParentChildren
+            .Where(candidate => candidate.FamilyTreeId == TestTreeId)
+            .OrderBy(candidate => candidate.ParentId)
+            .ThenBy(candidate => candidate.ChildId)
+            .FirstAsync();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO public.parent_child (parent_id, child_id, type, family_tree_id) VALUES ({parentLink.ChildId}, {parentLink.ParentId}, 'biological'::public.parent_child_type, {TestTreeId})"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Equal("family_pair_single_relationship", exception.ConstraintName);
+    }
+
+    [Fact]
+    public async Task CreateParentLink_RejectsLinkThatWouldCreateCycle() {
+        await using var context = await CreateDbContextAsync();
+        var memberIds = await CreateParentChildChainAsync(context);
+        var controller = new TreeDataController(context);
+
+        try {
+            var result = await controller.CreateParentLink(
+                TestTreeId,
+                new CreateParentLinkRequest(
+                    memberIds[2],
+                    memberIds[0],
+                    ParentChildType.Biological),
+                CancellationToken.None);
+
+            var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+            Assert.Equal(
+                "This parent-child link would create a cycle in the family tree.",
+                conflict.Value);
+            Assert.Equal(2, await context.ParentChildren.CountAsync(link =>
+                link.FamilyTreeId == TestTreeId &&
+                memberIds.Contains(link.ParentId) &&
+                memberIds.Contains(link.ChildId)));
+        }
+        finally {
+            await RemoveParentChildChainAsync(context, memberIds);
+        }
+    }
+
+    [Fact]
+    public async Task CompatibilityEndpoint_RejectsParentChildCycle() {
+        await using var context = await CreateDbContextAsync();
+        var memberIds = await CreateParentChildChainAsync(context);
+        var controller = new ParentChildController(context);
+
+        try {
+            var result = await controller.PostParentChild(
+                new ParentChild {
+                    FamilyTreeId = TestTreeId,
+                    ParentId = memberIds[2],
+                    ChildId = memberIds[0],
+                    Type = ParentChildType.Biological
+                },
+                CancellationToken.None);
+
+            var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+            Assert.Equal(
+                "This parent-child link would create a cycle in the family tree.",
+                conflict.Value);
+        }
+        finally {
+            await RemoveParentChildChainAsync(context, memberIds);
+        }
+    }
+
+    [Fact]
+    public async Task Database_RejectsParentChildLinkThatWouldCreateCycle() {
+        await using var context = await CreateDbContextAsync();
+        var memberIds = await CreateParentChildChainAsync(context);
+
+        try {
+            var exception = await Assert.ThrowsAsync<PostgresException>(
+                () => context.Database.ExecuteSqlInterpolatedAsync(
+                    $"INSERT INTO public.parent_child (parent_id, child_id, type, family_tree_id) VALUES ({memberIds[2]}, {memberIds[0]}, 'biological'::public.parent_child_type, {TestTreeId})"));
+
+            Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+            Assert.Equal("parent_child_acyclic", exception.ConstraintName);
+        }
+        finally {
+            await RemoveParentChildChainAsync(context, memberIds);
+        }
+    }
+
+    private static async Task<long[]> CreateParentChildChainAsync(
+        FamilyTreeDbContext context) {
+        var members = Enumerable.Range(1, 3)
+            .Select(index => new FamilyMember {
+                FamilyTreeId = TestTreeId,
+                FirstName = $"CycleTest{Guid.NewGuid():N}",
+                LastName = $"Member{index}",
+                Gender = GenderEnum.Unspecified
+            })
+            .ToArray();
+        context.FamilyMembers.AddRange(members);
+        await context.SaveChangesAsync();
+
+        context.ParentChildren.AddRange(
+            new ParentChild {
+                FamilyTreeId = TestTreeId,
+                ParentId = members[0].Id,
+                ChildId = members[1].Id,
+                Type = ParentChildType.Biological
+            },
+            new ParentChild {
+                FamilyTreeId = TestTreeId,
+                ParentId = members[1].Id,
+                ChildId = members[2].Id,
+                Type = ParentChildType.Biological
+            });
+        await context.SaveChangesAsync();
+        return members.Select(member => member.Id).ToArray();
+    }
+
+    private static async Task RemoveParentChildChainAsync(
+        FamilyTreeDbContext context,
+        long[] memberIds) {
+        var links = await context.ParentChildren
+            .Where(link =>
+                memberIds.Contains(link.ParentId) ||
+                memberIds.Contains(link.ChildId))
+            .ToListAsync();
+        context.ParentChildren.RemoveRange(links);
+
+        var members = await context.FamilyMembers
+            .Where(member => memberIds.Contains(member.Id))
+            .ToListAsync();
+        context.FamilyMembers.RemoveRange(members);
+        await context.SaveChangesAsync();
     }
 
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {

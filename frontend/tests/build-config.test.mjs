@@ -33,3 +33,9 @@ test('deployment base supports subpaths and rejects invalid URL forms', () => {
     withEnv({ VITE_BASE: base }, () => assert.throws(() => config({ mode: 'test' }), /VITE_BASE/))
   }
 })
+
+test('frontend API proxy stays on the origin allowed by the development backend', () => {
+  const { server } = config({ mode: 'test' })
+  assert.equal(server.port, 5173)
+  assert.equal(server.strictPort, true)
+})
