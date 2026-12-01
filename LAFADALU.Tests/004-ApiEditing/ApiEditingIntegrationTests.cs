@@ -1,11 +1,18 @@
 using LafadaluFamilyTree.Controllers;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
 using LAFADALU.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
+using System.Security.Claims;
 
 namespace LAFADALU.Tests.ApiEditing;
 
@@ -20,12 +27,18 @@ public sealed class ApiEditingIntegrationTests {
             .Select(user => user.Id)
             .FirstAsync();
         var controller = new TreeDataController(context);
+        controller.ControllerContext = new ControllerContext {
+            HttpContext = new DefaultHttpContext {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, creatorId.ToString())],
+                    "test"))
+            }
+        };
         long? createdTreeId = null;
 
         try {
             var createResult = await controller.CreateTree(
                 new CreateTreeRequest {
-                    CreatedBy = creatorId,
                     Name = "API tree CRUD integration test",
                     Description = "Temporary tree used to verify tree CRUD endpoints"
                 },
@@ -33,6 +46,10 @@ public sealed class ApiEditingIntegrationTests {
             var created = Assert.IsType<TreeResponse>(
                 Assert.IsType<CreatedResult>(createResult.Result).Value);
             createdTreeId = created.Id;
+            var adminMembershipCount = await context.Database.SqlQuery<int>(
+                $"""SELECT count(*)::int AS "Value" FROM public.user_family_tree WHERE user_id = {creatorId} AND tree_id = {created.Id} AND role = 'admin'""")
+                .SingleAsync();
+            Assert.Equal(1, adminMembershipCount);
 
             var readResult = await controller.GetTree(
                 created.Id,
@@ -64,6 +81,149 @@ public sealed class ApiEditingIntegrationTests {
             }
         }
     }
+
+    [Fact]
+    public async Task TreeAuthorization_RequiresMembershipAndEnforcesRoles() {
+        await using var context = await CreateDbContextAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var filter = new TreeMembershipAuthorizationFilter(context);
+
+        var nonmemberController = new TreeDataController(context) {
+            ControllerContext = new ControllerContext {
+                HttpContext = new DefaultHttpContext {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.NameIdentifier, "999999")],
+                        "test"))
+                }
+            }
+        };
+        var nonmemberTrees = await nonmemberController.GetTrees(CancellationToken.None);
+        Assert.Empty(
+            Assert.IsType<OkObjectResult>(nonmemberTrees.Result).Value
+                as IReadOnlyList<TreeResponse> ?? []);
+
+        async Task<FilterOutcome> AuthorizeAsync(long userId, string action, string method) {
+            var httpContext = new DefaultHttpContext {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                    "test"))
+            };
+            httpContext.Request.Method = method;
+            var routeData = new RouteData();
+            routeData.Values["action"] = action;
+            routeData.Values["treeId"] = TestTreeId.ToString();
+            var actionContext = new ActionContext(httpContext, routeData, new ActionDescriptor());
+            var controller = new TreeDataController(context);
+            var filters = new List<IFilterMetadata>();
+            var executingContext = new ActionExecutingContext(
+                actionContext,
+                filters,
+                new Dictionary<string, object?> { ["treeId"] = TestTreeId },
+                controller);
+            var nextCalled = false;
+            ActionExecutionDelegate next = () => {
+                nextCalled = true;
+                return Task.FromResult(new ActionExecutedContext(
+                    actionContext,
+                    filters,
+                    controller));
+            };
+
+            await filter.OnActionExecutionAsync(executingContext, next);
+            return new FilterOutcome(executingContext.Result, nextCalled);
+        }
+
+        var nonmember = await AuthorizeAsync(999999, "GetTree", "GET");
+        Assert.IsType<NotFoundResult>(nonmember.Result);
+        Assert.False(nonmember.NextCalled);
+
+        var foreignMemberId = await context.FamilyMembers
+            .Where(member => member.FamilyTreeId == 2)
+            .Select(member => member.Id)
+            .FirstAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM public.user_family_tree WHERE user_id = 1 AND tree_id = 2");
+        var foreignTreeContext = new DefaultHttpContext {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "1")],
+                "test"))
+        };
+        foreignTreeContext.Request.Method = "PUT";
+        var foreignRoute = new RouteData();
+        foreignRoute.Values["action"] = "PutFamilyMember";
+        foreignRoute.Values["id"] = foreignMemberId.ToString();
+        var foreignAction = new ActionContext(foreignTreeContext, foreignRoute, new ActionDescriptor());
+        var legacyMembersController = new FamilyMembersController(context);
+        var foreignExecutingContext = new ActionExecutingContext(
+            foreignAction,
+            [],
+            new Dictionary<string, object?> {
+                ["id"] = foreignMemberId,
+                ["request"] = new FamilyMember { FamilyTreeId = TestTreeId }
+            },
+            legacyMembersController);
+        var foreignNextCalled = false;
+        await filter.OnActionExecutionAsync(
+            foreignExecutingContext,
+            () => {
+                foreignNextCalled = true;
+                return Task.FromResult(new ActionExecutedContext(
+                    foreignAction,
+                    [],
+                    legacyMembersController));
+            });
+        Assert.IsType<NotFoundResult>(foreignExecutingContext.Result);
+        Assert.False(foreignNextCalled);
+
+        foreach (var role in new[] { "viewer", "editor", "admin" }) {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE public.user_family_tree SET role = {role}::public.tree_role WHERE user_id = 1 AND tree_id = {TestTreeId}");
+
+            var read = await AuthorizeAsync(1, "GetTree", "GET");
+            Assert.Null(read.Result);
+            Assert.True(read.NextCalled);
+
+            var write = await AuthorizeAsync(1, "UpdateMember", "PUT");
+            if (role == "viewer") {
+                Assert.IsType<ForbidResult>(write.Result);
+                Assert.False(write.NextCalled);
+            }
+            else {
+                Assert.Null(write.Result);
+                Assert.True(write.NextCalled);
+            }
+
+            var deleteTree = await AuthorizeAsync(1, "DeleteTree", "DELETE");
+            if (role == "admin") {
+                Assert.Null(deleteTree.Result);
+                Assert.True(deleteTree.NextCalled);
+            }
+            else {
+                Assert.IsType<ForbidResult>(deleteTree.Result);
+                Assert.False(deleteTree.NextCalled);
+            }
+        }
+
+        Assert.All(
+            new[] {
+                typeof(TreeDataController),
+                typeof(FamilyGraphController),
+                typeof(FamilyTreesController),
+                typeof(FamilyMembersController),
+                typeof(ParentChildController),
+                typeof(MarriagesController)
+            },
+            controllerType => {
+                Assert.NotNull(controllerType.GetCustomAttributes(
+                    typeof(AuthorizeAttribute),
+                    inherit: true).SingleOrDefault());
+                Assert.NotNull(controllerType.GetCustomAttributes(
+                    typeof(ServiceFilterAttribute),
+                    inherit: true).SingleOrDefault());
+            });
+    }
+
+    private sealed record FilterOutcome(IActionResult? Result, bool NextCalled);
 
     [Fact]
     public async Task TestUser_HasExpectedCredentialsAndOwnsTestTree() {

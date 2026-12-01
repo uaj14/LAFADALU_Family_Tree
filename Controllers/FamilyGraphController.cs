@@ -2,6 +2,8 @@ using LAFADALU.Services;
 using LAFADALU.Services.FamilyGraph;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,6 +20,8 @@ public sealed record FamilyRelationshipResponse(
     bool IsAdoptive);
 
 [ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 [Route("api/familytrees")]
 [Route("api/trees")]
 public sealed class FamilyGraphController : ControllerBase {

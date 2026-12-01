@@ -1,5 +1,7 @@
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +9,8 @@ namespace LafadaluFamilyTree.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 public sealed class MarriagesController : ControllerBase
 {
     private readonly FamilyTreeDbContext _context;

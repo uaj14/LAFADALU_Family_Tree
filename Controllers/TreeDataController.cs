@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
 using LAFADALU.Services.FamilyGraph;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,9 +51,6 @@ public sealed record TreeResponse(long Id, string Name, string? Description);
 
 /// <summary>Fields used to create a family tree.</summary>
 public sealed record CreateTreeRequest {
-    [Range(1, long.MaxValue)]
-    public long CreatedBy { get; init; }
-
     [Required, MaxLength(200)]
     public required string Name { get; init; }
 
@@ -143,6 +142,8 @@ public sealed record UpdateMarriageRequest(
     DateOnly? DateDivorced);
 
 [ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 [Route("api/trees/{treeId:long}")]
 public sealed class TreeDataController : ControllerBase
 {
@@ -157,8 +158,13 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<TreeResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<TreeResponse>>> GetTrees(
         CancellationToken cancellationToken) {
+        var userId = TreeMembership.GetUserId(User);
+        if (userId is null)
+            return Unauthorized();
+
         var trees = await _context.FamilyTrees
             .AsNoTracking()
+            .Where(tree => tree.Users.Any(user => user.Id == userId.Value))
             .OrderBy(tree => tree.Id)
             .Select(tree => new TreeResponse(
                 tree.Id,
@@ -175,21 +181,26 @@ public sealed class TreeDataController : ControllerBase
     public async Task<ActionResult<TreeResponse>> CreateTree(
         CreateTreeRequest request,
         CancellationToken cancellationToken) {
-        var creator = await _context.Users.SingleOrDefaultAsync(
-            user => user.Id == request.CreatedBy,
-            cancellationToken);
+        var userId = TreeMembership.GetUserId(User);
+        if (userId is null ||
+            !await _context.Users.AnyAsync(user => user.Id == userId.Value, cancellationToken))
+            return Unauthorized();
 
-        if (creator is null)
-            return NotFound();
-
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         var tree = new FamilyTree {
-            CreatedBy = creator.Id,
+            CreatedBy = userId.Value,
             Name = request.Name,
             Description = request.Description
         };
 
         _context.FamilyTrees.Add(tree);
         await _context.SaveChangesAsync(cancellationToken);
+        await TreeMembership.AddAdminAsync(
+            _context,
+            userId.Value,
+            tree.Id,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var response = new TreeResponse(tree.Id, tree.Name, tree.Description);
         return Created($"/api/trees/{tree.Id}", response);

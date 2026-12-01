@@ -249,7 +249,10 @@ test('tree, member, and relationship writes use the documented tree routes', asy
   })
   assert.equal(createdFirstMember.id, 999)
   const createTreeRequest = records.find((record) => record.url.endsWith('/trees') && record.method === 'POST')
-  assert.equal(JSON.parse(createTreeRequest.body).createdBy, API_USER.id)
+  assert.deepEqual(JSON.parse(createTreeRequest.body), {
+    name: 'New tree',
+    description: 'Test',
+  })
   assert.ok(records.some((record) => record.url.endsWith(`/trees/${createdTree.id}/members`) && record.method === 'POST'))
   await api.updateTree(TREE, { name: 'Renamed tree' })
   await api.deleteTree(TREE)

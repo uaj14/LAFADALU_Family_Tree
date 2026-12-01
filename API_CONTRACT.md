@@ -4,6 +4,16 @@ The tree-scoped API is the frontend-facing contract. IDs in paths and payloads
 are numeric database IDs. Enums are JSON strings, for example `"Female"` and
 `"Biological"`. Dates use ISO `yyyy-MM-dd` values.
 
+All tree and graph endpoints require an authenticated session. A user can list
+and view a tree only when they have a `viewer`, `editor`, or `admin` membership
+in `user_family_tree`. Viewers can read; editors can read and modify tree
+members and relationships; only admins can change tree details or delete a
+tree. The legacy `/api/FamilyTrees`, `/api/FamilyMembers`, `/api/ParentChild`,
+and `/api/Marriages` routes use the same authentication and membership checks.
+Nonmembers receive `404 Not Found` for tree-scoped resources. Creating a tree
+assigns the signed-in user as its creator and grants them the `admin` role;
+clients do not supply a creator ID.
+
 ## Tree details
 
 - `GET /api/trees` lists family trees.
@@ -13,10 +23,8 @@ are numeric database IDs. Enums are JSON strings, for example `"Female"` and
 - `DELETE /api/trees/{treeId}` deletes the tree, its members, and its
   relationships.
 
-The create request accepts `name`, optional `description`, and `createdBy`.
-`createdBy` is required by the current database schema. Until authentication is
-implemented, clients must send the ID of an existing database user; this field
-is not an authorization mechanism.
+The create request accepts `name` and optional `description`. The signed-in
+user is recorded as the creator and is granted the `admin` role.
 
 ## Members
 

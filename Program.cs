@@ -36,6 +36,7 @@ builder.Services.AddScoped<FamilyRelationsDataLoader>();
 builder.Services.AddScoped<FamilyRelationsIdentifier>();
 builder.Services.AddScoped<FamilyGraphDataGenerator>();
 builder.Services.AddSingleton<PasswordService>();
+builder.Services.AddScoped<TreeMembershipAuthorizationFilter>();
 
 // Authentication: an HttpOnly, Secure, SameSite=Strict cookie. The browser's JavaScript never sees the session.
 // The "__Host-" prefix makes the browser refuse the cookie unless it is Secure, path "/", and host-only.
@@ -66,7 +67,7 @@ builder.Services
         };
     });
 
-// Authorization. API controllers opt in with [Authorize] (see Patches/existing-controllers-authorize.txt).
+// API controllers opt in to authentication and enforce per-tree membership and roles.
 // A global fallback policy is deliberately not used: it would also block the MVC pages and static files.
 builder.Services.AddAuthorization();
 

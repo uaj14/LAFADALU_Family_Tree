@@ -149,7 +149,11 @@ The frontend reads trees, people, parent links, and marriages from the
 tree-scoped ASP.NET API; it builds the D3 layout in the browser from those
 responses. The backend supports CRUD for these core resources. Invitations,
 tree access management, visibility settings, and themes are not integrated in
-the current frontend adapter. Use this adapter with a development database.
+the current frontend adapter. Tree and graph APIs require a signed-in user
+with a `viewer`, `editor`, or `admin` membership for the requested tree.
+Viewers can read; editors can also update members and relationships; only
+admins can rename or delete trees. Creating a tree assigns the signed-in user
+the admin role. Use this adapter with a development database.
 
 ## LegacySchemas
 

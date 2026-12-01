@@ -7,10 +7,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
 
 namespace LafadaluFamilyTree.Controllers {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
+    [ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
     public class FamilyTreesController : ControllerBase {
         private readonly FamilyTreeDbContext _context;
 
@@ -20,14 +24,21 @@ namespace LafadaluFamilyTree.Controllers {
 
         // GET: api/FamilyTrees
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<FamilyTree>>> GetFamilyTrees() {
-            return await _context.FamilyTrees.ToListAsync();
+        public async Task<ActionResult<IEnumerable<FamilyTree>>> GetFamilyTrees(CancellationToken cancellationToken) {
+            var userId = TreeMembership.GetUserId(User);
+            if (userId is null)
+                return Unauthorized();
+
+            return await _context.FamilyTrees
+                .Where(tree => tree.Users.Any(user => user.Id == userId.Value))
+                .ToListAsync(cancellationToken);
         }
 
         // GET: api/FamilyTrees/5
         [HttpGet("{id}")]
-        public async Task<ActionResult<FamilyTree>> GetFamilyTree(long id) {
-            var familyTree = await _context.FamilyTrees.FindAsync(id);
+        public async Task<ActionResult<FamilyTree>> GetFamilyTree(long id, CancellationToken cancellationToken) {
+            var familyTree = await _context.FamilyTrees
+                .SingleOrDefaultAsync(tree => tree.Id == id, cancellationToken);
 
             if (familyTree == null) {
                 return NotFound();
@@ -39,24 +50,19 @@ namespace LafadaluFamilyTree.Controllers {
         // PUT: api/FamilyTrees/5
         // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutFamilyTree(long id, FamilyTree familyTree) {
+        public async Task<IActionResult> PutFamilyTree(long id, FamilyTree familyTree, CancellationToken cancellationToken) {
             if (id != familyTree.Id) {
                 return BadRequest();
             }
 
-            _context.Entry(familyTree).State = EntityState.Modified;
+            var existingTree = await _context.FamilyTrees
+                .SingleOrDefaultAsync(tree => tree.Id == id, cancellationToken);
+            if (existingTree is null)
+                return NotFound();
 
-            try {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException) {
-                if (!FamilyTreeExists(id)) {
-                    return NotFound();
-                }
-                else {
-                    throw;
-                }
-            }
+            existingTree.Name = familyTree.Name;
+            existingTree.Description = familyTree.Description;
+            await _context.SaveChangesAsync(cancellationToken);
 
             return NoContent();
         }
@@ -64,29 +70,39 @@ namespace LafadaluFamilyTree.Controllers {
         // POST: api/FamilyTrees
         // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
         [HttpPost]
-        public async Task<ActionResult<FamilyTree>> PostFamilyTree(FamilyTree familyTree) {
-            _context.FamilyTrees.Add(familyTree);
-            await _context.SaveChangesAsync();
+        public async Task<ActionResult<FamilyTree>> PostFamilyTree(FamilyTree familyTree, CancellationToken cancellationToken) {
+            var userId = TreeMembership.GetUserId(User);
+            if (userId is null ||
+                !await _context.Users.AnyAsync(user => user.Id == userId.Value, cancellationToken))
+                return Unauthorized();
 
-            return CreatedAtAction("GetFamilyTree", new { id = familyTree.Id }, familyTree);
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            var tree = new FamilyTree {
+                CreatedBy = userId.Value,
+                Name = familyTree.Name,
+                Description = familyTree.Description
+            };
+            _context.FamilyTrees.Add(tree);
+            await _context.SaveChangesAsync(cancellationToken);
+            await TreeMembership.AddAdminAsync(_context, userId.Value, tree.Id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return CreatedAtAction("GetFamilyTree", new { id = tree.Id }, tree);
         }
 
         // DELETE: api/FamilyTrees/5
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteFamilyTree(long id) {
-            var familyTree = await _context.FamilyTrees.FindAsync(id);
+        public async Task<IActionResult> DeleteFamilyTree(long id, CancellationToken cancellationToken) {
+            var familyTree = await _context.FamilyTrees
+                .SingleOrDefaultAsync(tree => tree.Id == id, cancellationToken);
             if (familyTree == null) {
                 return NotFound();
             }
 
             _context.FamilyTrees.Remove(familyTree);
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
 
             return NoContent();
-        }
-
-        private bool FamilyTreeExists(long id) {
-            return _context.FamilyTrees.Any(e => e.Id == id);
         }
     }
 }

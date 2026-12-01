@@ -227,9 +227,7 @@ export const dotnetApi = {
   },
   createTree: async (input) => {
     assertSupportedTreeInput(input)
-    const user = authUser(await getJson('/auth/me'))
     const tree = await sendJson('POST', '/trees', {
-      createdBy: user.id,
       name: input.name,
       description: input.description || null,
     })
