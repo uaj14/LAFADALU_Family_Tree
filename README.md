@@ -106,11 +106,15 @@ Some integration tests require the configured PostgreSQL database.
 ### Reset the isolated relationship-test database
 
 The integration-test fixture
-`LAFADALU.Tests\Fixtures\synthetic_family_backup.sql` contains a complete
-schema and test data for **only** family tree ID 1: its 62 members, parent-child
-links, marriages, tree membership, and creator account. It does not contain
-other family trees such as tree ID 12. The database is rebuilt separately from
-the application database and does not change `postgres` or any other database.
+`LAFADALU.Tests\Fixtures\synthetic_family_backup.sql` contains the schema and
+base data for family tree ID 1. The setup script then runs
+`Database\Seed\family_tree_2_family1_family2.sql` to create tree ID 2: two
+complete copies of tree 1, with surnames `Family1` and `Family2`. Tree 2
+contains 124 members, 122 parent-child links, and 62 marriages. In addition,
+`G5-2-F-Spouse Family2` is a biological child of
+`G4-15-F Family1` and `G4-16-M-Spouse Family1`; no other cross-family links
+are present. The database is rebuilt separately from the application database
+and does not change `postgres` or any other database.
 The seeded account is user ID 1 (`test@test.ca`, password `pass`); its password
 is stored using the application's ASP.NET Identity password-hashing format.
 This intentionally weak password is for the isolated development/test database
@@ -129,10 +133,9 @@ If `lafadalu_dev` already exists, reset that development database explicitly:
 ```
 
 The script prompts for the PostgreSQL password, restores the schema and fixture,
-including the single-direct-relationship database triggers, and verifies that
-exactly tree 1, member IDs 1-62, and its expected relationship data exist. It
-also verifies that user 1 owns the tree and has the seeded test account email
-and a hashed password.
+including the relationship database triggers, seeds both trees, and verifies
+their members and relationships. User 1 owns both trees and has the seeded
+test account email and hashed password.
 `-Reset` drops **only** `lafadalu_dev`; do not change the script's fixed
 database target. The script does not change application settings. Database
 integration tests take the host and credentials from the configured

@@ -81,6 +81,105 @@ public sealed class ApiEditingIntegrationTests {
     }
 
     [Fact]
+    public async Task TreeTwo_ContainsFamilyCopiesAndSpecifiedCrossFamilyLinks() {
+        await using var context = await CreateDbContextAsync();
+        const long treeId = 2;
+
+        var members = await context.FamilyMembers
+            .Where(member => member.FamilyTreeId == treeId)
+            .ToListAsync();
+        var parentLinks = await context.ParentChildren
+            .Where(link => link.FamilyTreeId == treeId)
+            .ToListAsync();
+        var marriages = await context.Marriages
+            .Where(marriage => marriage.FamilyTreeId == treeId)
+            .ToListAsync();
+        var tree = await context.FamilyTrees.SingleAsync(candidate => candidate.Id == treeId);
+        var membersById = members.ToDictionary(member => member.Id);
+        var familyNamesById = members.ToDictionary(member => member.Id, member => member.LastName);
+
+        Assert.Equal(124, members.Count);
+        Assert.Equal(62, members.Count(member => member.LastName == "Family1"));
+        Assert.Equal(62, members.Count(member => member.LastName == "Family2"));
+        Assert.Equal(
+            members.Where(member => member.LastName == "Family1")
+                .Select(member => member.FirstName)
+                .Order(),
+            members.Where(member => member.LastName == "Family2")
+                .Select(member => member.FirstName)
+                .Order());
+        Assert.Equal(62, parentLinks.Count(link =>
+            familyNamesById[link.ParentId] == "Family1"));
+        Assert.Equal(60, parentLinks.Count(link =>
+            familyNamesById[link.ParentId] == "Family2"));
+        Assert.Equal(122, parentLinks.Count);
+        Assert.Equal(31, marriages.Count(marriage =>
+            familyNamesById[marriage.Spouse1Id] == "Family1"));
+        Assert.Equal(62, marriages.Count);
+        Assert.Equal(1, tree.CreatedBy);
+
+        var crossFamilyLinks = parentLinks
+            .Where(link => familyNamesById[link.ParentId] != familyNamesById[link.ChildId])
+            .ToList();
+        Assert.Equal(2, crossFamilyLinks.Count);
+        var crossFamilyRelationships = crossFamilyLinks
+            .Select(link =>
+                $"{membersById[link.ParentId].FirstName}>{membersById[link.ChildId].FirstName}:{link.Type}")
+            .Order()
+            .ToArray();
+        Assert.Equal(
+            new[] {
+                "G4-15-F>G5-2-F-Spouse:Biological",
+                "G4-16-M-Spouse>G5-2-F-Spouse:Biological"
+            },
+            crossFamilyRelationships);
+        Assert.All(parentLinks.Except(crossFamilyLinks), link =>
+            Assert.Equal(familyNamesById[link.ParentId], familyNamesById[link.ChildId]));
+        Assert.All(marriages, marriage =>
+            Assert.Equal(familyNamesById[marriage.Spouse1Id], familyNamesById[marriage.Spouse2Id]));
+
+        var family1ParentLinks = parentLinks
+            .Where(link =>
+                familyNamesById[link.ParentId] == "Family1" &&
+                familyNamesById[link.ChildId] == "Family1")
+            .Select(link =>
+                $"{membersById[link.ParentId].FirstName}>{membersById[link.ChildId].FirstName}:{link.Type}")
+            .Order()
+            .ToArray();
+        var family2ParentLinks = parentLinks
+            .Where(link =>
+                familyNamesById[link.ParentId] == "Family2" &&
+                familyNamesById[link.ChildId] == "Family2")
+            .Select(link =>
+                $"{membersById[link.ParentId].FirstName}>{membersById[link.ChildId].FirstName}:{link.Type}")
+            .Order()
+            .ToArray();
+        Assert.Equal(family1ParentLinks, family2ParentLinks);
+
+        static string MarriageSignature(
+            Marriage marriage,
+            IReadOnlyDictionary<long, FamilyMember> membersById) {
+            var firstName1 = membersById[marriage.Spouse1Id].FirstName;
+            var firstName2 = membersById[marriage.Spouse2Id].FirstName;
+            return string.CompareOrdinal(firstName1, firstName2) < 0
+                ? $"{firstName1}|{firstName2}"
+                : $"{firstName2}|{firstName1}";
+        }
+
+        var family1Marriages = marriages
+            .Where(marriage => familyNamesById[marriage.Spouse1Id] == "Family1")
+            .Select(marriage => MarriageSignature(marriage, membersById))
+            .Order()
+            .ToArray();
+        var family2Marriages = marriages
+            .Where(marriage => familyNamesById[marriage.Spouse1Id] == "Family2")
+            .Select(marriage => MarriageSignature(marriage, membersById))
+            .Order()
+            .ToArray();
+        Assert.Equal(family1Marriages, family2Marriages);
+    }
+
+    [Fact]
     public async Task UpdateTree_ChangesAndRestoresTreeDetails() {
         // Verify the tree update endpoint changes its name and description, then
         // restore both original values through the same endpoint.
