@@ -35,6 +35,8 @@ const FamilyTreeChart = forwardRef(function FamilyTreeChart(
 ) {
   const svgRef = useRef(null)
   const zoomRef = useRef(null)
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
   const firstFit = useRef(false)
@@ -268,7 +270,7 @@ const FamilyTreeChart = forwardRef(function FamilyTreeChart(
     }
   }
   function centerOn(id, animate = true, scale, inset = 0) {
-    const n = layout?.byId.get(id)
+    const n = layoutRef.current?.byId.get(id)
     if (!n) return
     const svg = d3.select(svgRef.current)
     const { w, h } = size(inset)
@@ -279,10 +281,11 @@ const FamilyTreeChart = forwardRef(function FamilyTreeChart(
     ;(animate && !reduce ? svg.transition().duration(550).ease(d3.easeCubicOut) : svg).call(zoomRef.current.transform, t)
   }
   function fit(animate = true, inset = 0) {
-    if (!layout) return
-    const { minX, maxX, minY, maxY } = layout.bounds
+    const currentLayout = layoutRef.current
+    if (!currentLayout) return
+    const { minX, maxX, minY, maxY } = currentLayout.bounds
     const { w, h } = size(inset)
-    const k = fitScale(layout.bounds, w, h)
+    const k = fitScale(currentLayout.bounds, w, h)
     const t = d3.zoomIdentity.translate(w / 2 - ((minX + maxX) / 2) * k, h / 2 - ((minY + maxY) / 2) * k).scale(k)
     const svg = d3.select(svgRef.current)
     const reduce = reduceMotion()

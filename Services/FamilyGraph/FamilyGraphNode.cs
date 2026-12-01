@@ -4,5 +4,6 @@ public sealed class FamilyGraphNode {
     public string Gender { get; set; } = string.Empty;
     public DateOnly? BirthDate { get; set; }
     public DateOnly? DeathDate { get; set; }
+    public bool? IsLiving { get; set; }
     public long FamilyTreeId { get; set; }
 }

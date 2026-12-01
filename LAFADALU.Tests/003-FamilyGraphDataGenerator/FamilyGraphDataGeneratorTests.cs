@@ -15,12 +15,12 @@ namespace LAFADALU.Tests.Integration;
 /// database can be converted into a graph structure suitable for
 /// frontend visualization using D3.js.
 /// 
-/// The tests use the synthetic 62-member family tree (ID = 2).
+/// The tests use the synthetic 62-member family tree (ID = 1).
 /// </summary>
 public class FamilyGraphDataGeneratorTests {
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
-    private const long FamilyTreeId = 2;
+    private const long FamilyTreeId = 1;
     private readonly ITestOutputHelper _output;
     public FamilyGraphDataGeneratorTests(
         ITestOutputHelper output) {
@@ -31,8 +31,8 @@ public class FamilyGraphDataGeneratorTests {
     /// Creates and configures an Entity Framework Core database context.
     ///
     /// Loads the application's database connection string from
-    /// appsettings.json and environment variables, then configures
-    /// PostgreSQL enum mappings required by the application.
+    /// appsettings.json, user secrets, and environment variables, then
+    /// configures PostgreSQL enum mappings required by the application.
     ///
     /// Expected outcome:
     /// Returns a configured FamilyTreeDbContext connected to the
@@ -41,11 +41,7 @@ public class FamilyGraphDataGeneratorTests {
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(applicationDirectory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var configuration = TestDatabaseConfiguration.Build(applicationDirectory);
 
         var connectionString =
             configuration.GetConnectionString("DefaultConnection");
@@ -58,6 +54,7 @@ public class FamilyGraphDataGeneratorTests {
                 npgsqlOptions => {
                     npgsqlOptions.MapEnum<GenderEnum>("gender");
                     npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+                    npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
                 })
             .Options;
 
@@ -212,7 +209,7 @@ public class FamilyGraphDataGeneratorTests {
     /// every generated node.
     ///
     /// Expected outcome:
-    /// Every node must have FamilyTreeId equal to 2.
+    /// Every node must have FamilyTreeId equal to 1.
     ///
     /// This helps ensure that graph generation preserves family-tree
     /// ownership and does not accidentally mix members from different
@@ -341,16 +338,16 @@ public class FamilyGraphDataGeneratorTests {
 
         var graph = generator.Generate(loadedGraph);
 
-        // G2-1-M (98) is the father of G3-1-M (102).
+        // G2-1-M (3) is the father of G3-1-M (7).
         Assert.Contains(graph.Links, link =>
-            link.Source == 98 &&
-            link.Target == 102 &&
+            link.Source == 3 &&
+            link.Target == 7 &&
             link.Relationship == "Biological");
 
-        // G3-1-M (102) is the father of G4-1-M (110).
+        // G3-1-M (7) is the father of G4-1-M (15).
         Assert.Contains(graph.Links, link =>
-            link.Source == 102 &&
-            link.Target == 110 &&
+            link.Source == 7 &&
+            link.Target == 15 &&
             link.Relationship == "Biological");
     }
     [Fact]

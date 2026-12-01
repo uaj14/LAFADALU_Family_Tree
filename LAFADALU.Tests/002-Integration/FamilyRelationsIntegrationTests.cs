@@ -13,7 +13,7 @@ namespace LAFADALU.Tests.Integration;
 /// algorithm works correctly when operating on family graph data
 /// loaded from the PostgreSQL database.
 ///
-/// The tests use the synthetic family dataset stored in family tree 2,
+/// The tests use the synthetic family dataset stored in family tree 1,
 /// with G3-1-M serving as the designated starting person.
 ///
 /// The integration tests validate relationship identification,
@@ -21,7 +21,7 @@ namespace LAFADALU.Tests.Integration;
 /// of the Visited property used during graph traversal.
 /// </summary>
 public class FamilyRelationsIntegrationTests {
-    private const long FamilyTreeId = 2;
+    private const long FamilyTreeId = 1;
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
 
@@ -36,8 +36,8 @@ public class FamilyRelationsIntegrationTests {
     /// The application directory is located dynamically so that the
     /// test project can access the application's appsettings.json file.
     ///
-    /// Configuration is loaded from appsettings.json and environment
-    /// variables.
+    /// Configuration is loaded from appsettings.json, user secrets,
+    /// and environment variables.
     ///
     /// The PostgreSQL provider is configured with the application's
     /// DefaultConnection connection string.
@@ -54,11 +54,7 @@ public class FamilyRelationsIntegrationTests {
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(applicationDirectory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var configuration = TestDatabaseConfiguration.Build(applicationDirectory);
 
         var connectionString =
             configuration.GetConnectionString("DefaultConnection");
@@ -71,6 +67,7 @@ public class FamilyRelationsIntegrationTests {
                 npgsqlOptions => {
                     npgsqlOptions.MapEnum<GenderEnum>("gender");
                     npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+                    npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
                 })
             .Options;
 
@@ -85,7 +82,7 @@ public class FamilyRelationsIntegrationTests {
     /// The database context used to query family members.
     /// </param>
     /// <returns>
-    /// The FamilyMember entity representing G3-1-M from family tree 2.
+    /// The FamilyMember entity representing G3-1-M from family tree 1.
     /// </returns>
     /// <remarks>
     /// The starting person is identified using three conditions:
@@ -118,7 +115,7 @@ public class FamilyRelationsIntegrationTests {
     /// 2. FamilyRelationsDataLoader.
     /// 3. FamilyRelationsIdentifier.
     ///
-    /// The test retrieves G3-1-M from family tree 2 and verifies
+    /// The test retrieves G3-1-M from family tree 1 and verifies
     /// that the starting person is male.
     ///
     /// The FamilyRelationsDataLoader then loads the complete connected

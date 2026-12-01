@@ -24,10 +24,12 @@ public partial class FamilyTreeDbContext : DbContext
 
     public virtual DbSet<User> Users { get; set; }
 
+    public virtual DbSet<UserFamilyTree> UserFamilyTrees { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder
-            .HasPostgresEnum("gender", new[] { "male", "female" })
+            .HasPostgresEnum("gender", new[] { "male", "female", "unspecified" })
             .HasPostgresEnum("invitation_status", new[] { "pending", "accepted", "revoked", "expired" })
             .HasPostgresEnum("member_visibility", new[] { "all_members", "admins_editors", "member_only" })
             .HasPostgresEnum("parent_child_type", new[] { "biological", "adoptive" })
@@ -51,7 +53,13 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.ArchivedAt).HasColumnName("archived_at");
             entity.Property(e => e.Biography).HasColumnName("biography");
             entity.Property(e => e.BirthDate).HasColumnName("birth_date");
+            entity.Property(e => e.BirthVisibility)
+                .HasColumnName("birth_visibility")
+                .HasColumnType("member_visibility");
             entity.Property(e => e.DeathDate).HasColumnName("death_date");
+            entity.Property(e => e.DeathVisibility)
+                .HasColumnName("death_visibility")
+                .HasColumnType("member_visibility");
             entity.Property(e => e.FamilyTreeId).HasColumnName("family_tree_id");
             entity.Property(e => e.FirstName).HasColumnName("first_name");
             entity.Property(e => e.Gender)
@@ -60,7 +68,13 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.IsArchived).HasColumnName("is_archived");
             entity.Property(e => e.LastName).HasColumnName("last_name");
             entity.Property(e => e.PhotoUrl).HasColumnName("photo_url");
+            entity.Property(e => e.PhotoVisibility)
+                .HasColumnName("photo_visibility")
+                .HasColumnType("member_visibility");
             entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.BiographyVisibility)
+                .HasColumnName("biography_visibility")
+                .HasColumnType("member_visibility");
 
             entity.HasOne(d => d.FamilyTree).WithMany(p => p.FamilyMembers)
                 .HasForeignKey(d => d.FamilyTreeId)
@@ -77,6 +91,8 @@ public partial class FamilyTreeDbContext : DbContext
             entity.HasKey(e => e.Id).HasName("family_tree_pkey");
 
             entity.ToTable("family_tree");
+
+            entity.Ignore(e => e.Users);
 
             entity.HasIndex(e => e.CreatedBy, "family_tree_created_by_idx");
 
@@ -206,22 +222,30 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.LastName).HasColumnName("last_name");
             entity.Property(e => e.PasswordHash).HasColumnName("password_hash");
 
-            entity.HasMany(d => d.Trees).WithMany(p => p.Users)
-                .UsingEntity<Dictionary<string, object>>(
-                    "UserFamilyTree",
-                    r => r.HasOne<FamilyTree>().WithMany()
-                        .HasForeignKey("TreeId")
-                        .HasConstraintName("user_family_tree_tree_id_fkey"),
-                    l => l.HasOne<User>().WithMany()
-                        .HasForeignKey("UserId")
-                        .HasConstraintName("user_family_tree_user_id_fkey"),
-                    j =>
-                    {
-                        j.HasKey("UserId", "TreeId").HasName("user_family_tree_pkey");
-                        j.ToTable("user_family_tree");
-                        j.IndexerProperty<long>("UserId").HasColumnName("user_id");
-                        j.IndexerProperty<long>("TreeId").HasColumnName("tree_id");
-                    });
+            entity.Ignore(e => e.Trees);
+        });
+
+        modelBuilder.Entity<UserFamilyTree>(entity =>
+        {
+            entity.HasKey(e => new { e.UserId, e.TreeId }).HasName("user_family_tree_pkey");
+
+            entity.ToTable("user_family_tree");
+            
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.TreeId).HasColumnName("tree_id");
+            entity.Property(e => e.Role)
+                .HasColumnName("role")
+                .HasColumnType("tree_role");
+
+            entity.HasOne(d => d.User).WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("user_family_tree_user_id_fkey");
+
+            entity.HasOne(d => d.Tree).WithMany()
+                .HasForeignKey(d => d.TreeId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("user_family_tree_tree_id_fkey");
         });
 
         OnModelCreatingPartial(modelBuilder);

@@ -17,6 +17,10 @@
 </ItemGroup>
 
   <ItemGroup>
+	<Compile Remove="004-ApiEditing/**/*.cs" />
+  </ItemGroup>
+	
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

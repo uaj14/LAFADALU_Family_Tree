@@ -1,17 +1,31 @@
 # LAFADALU frontend
 
-React + D3 family-tree interface with a browser-only demo adapter and an HTTP adapter for an ASP.NET backend.
+React + D3 family-tree interface backed by the tree-scoped ASP.NET API by default. A browser-only demo adapter and a separate contract HTTP adapter are available as explicit alternatives.
 
 ## Run locally
 
 Use Node 22.12 or newer (verified on Node 24.22.1).
 
+Configure the backend database as described in the repository README and start
+the ASP.NET app:
+
+    dotnet run --launch-profile https
+
+Copy `.env.example` to `.env.local`; the example selects the tree-scoped
+ASP.NET API and proxies `/api` to `https://localhost:7180`. Then run:
+
     npm ci
     npm run dev
 
-Open the URL printed by Vite. The demo account is prefilled: demo@lafadalu.test / demo1234.
+Open the URL printed by Vite. The default .NET adapter reads tree, member,
+parent-link, and marriage data from the backend API; the browser calculates
+relationships and D3 positions from those API results. Sign in or register with
+the backend before creating trees. This adapter is intended only for a
+development database.
 
-The mock stores fictional data and demo credentials in localStorage. Use test information only. It does not send invitation emails. Reset sample data clears the demo session and restores the fictional family.
+To explicitly run the browser-only demo with fictional localStorage data, set
+`VITE_BACKEND=mock` in `.env.local`. To use the separate `CONTRACT.md` HTTP
+adapter, set `VITE_BACKEND=http`. Restart Vite after changing environment files.
 
 ## Verify before committing
 
@@ -33,28 +47,18 @@ This runs lint with warnings treated as failures, the Node regression suite, and
 
 The demo role selector can lower actual access; it cannot elevate a viewer or contributor to owner.
 
-## Use the feature-tree database (read-only)
+## API scope and limits
 
-The feature-tree ASP.NET backend exposes table endpoints, not the CONTRACT.md routes. To show its names and families, run that backend (https://localhost:7180), then in .env.local set:
+The tree-scoped API supports CRUD for trees, people, parent links, and
+marriages. The frontend fetches those records and creates graph nodes and links
+for the D3 layout; it does not use the mock seed as the family chart's source.
+Login, registration, logout, and current-user lookup use the backend's cookie
+session endpoints. Invitations, access management, visibility settings, and
+themes are not integrated. Keep this mode on a development database.
 
-    VITE_BACKEND=dotnet
-    BACKEND_URL=https://localhost:7180
-
-src/api/dotnet.js reads /api/FamilyTrees, /api/FamilyMembers, /api/ParentChild and /api/Marriages and reshapes them for the pages. Relationship labels are computed in the browser. There is no login (a fixed local user is shown) and every edit returns a "read-only" error until the backend implements CONTRACT.md.
-
-## Connect the real backend
-
-Copy .env.example to .env.local and set:
-
-    VITE_USE_MOCK=false
-    VITE_API_URL=/api
-    BACKEND_URL=https://localhost:7001
-
-Restart Vite after changing environment files. The dev proxy forwards /api. Its certificate-validation exception is for the local development proxy only.
-
-CONTRACT.md specifies the interface consumed by this version. It is a proposal for backend integration, not confirmation that the private repository implements these endpoints. Server-side authorization, privacy filtering, invitation email delivery, persistence, session security and CSRF protection still need implementation/verification on the backend.
-
-The client includes cookies and adds a bearer token when login returns one. The backend team must choose the supported authentication scheme and enforce its security requirements.
+`VITE_BACKEND=http` selects the separate `CONTRACT.md` HTTP adapter. That
+contract describes broader account, privacy, and invitation behavior, but is
+not the API implemented by this repository's tree-scoped controller.
 
 ## Build and deploy safely
 

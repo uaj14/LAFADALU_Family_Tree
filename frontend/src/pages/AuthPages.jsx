@@ -133,7 +133,7 @@ export function RegisterPage() {
         <Field label="Email" error={fieldError(error, 'email')}>
           {(p) => <input {...p} className="input" type="email" autoComplete="email" value={form.email} onChange={set('email')} />}
         </Field>
-        <Field label="Password" hint="At least 8 characters." error={fieldError(error, 'password')}>
+        <Field label="Password" hint="At least 12 characters." error={fieldError(error, 'password')}>
           {(p) => <input {...p} className="input" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />}
         </Field>
         <button className="btn btn-primary" disabled={pending}>

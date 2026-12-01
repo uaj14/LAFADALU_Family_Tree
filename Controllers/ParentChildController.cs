@@ -1,122 +1,169 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
-namespace LafadaluFamilyTree.Controllers
+namespace LafadaluFamilyTree.Controllers;
+
+[Route("api/[controller]")]
+[ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
+public sealed class ParentChildController : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class ParentChildController : ControllerBase
+    private readonly FamilyTreeDbContext _context;
+
+    public ParentChildController(FamilyTreeDbContext context)
     {
-        private readonly FamilyTreeDbContext _context;
+        _context = context;
+    }
 
-        public ParentChildController(FamilyTreeDbContext context)
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<ParentChild>>> GetParentChildren(
+        [FromQuery] long? treeId,
+        CancellationToken cancellationToken)
+    {
+        if (treeId is null)
+            return BadRequest("A treeId query parameter is required.");
+
+        return await _context.ParentChildren
+            .AsNoTracking()
+            .Where(link =>
+                link.FamilyTreeId == treeId.Value &&
+                !link.Parent.IsArchived &&
+                !link.Child.IsArchived)
+            .ToListAsync(cancellationToken);
+    }
+
+    [HttpGet("{parentId:long}/{childId:long}")]
+    public async Task<ActionResult<ParentChild>> GetParentChild(
+        long parentId,
+        long childId,
+        CancellationToken cancellationToken)
+    {
+        var link = await _context.ParentChildren
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                candidate =>
+                    candidate.ParentId == parentId &&
+                    candidate.ChildId == childId &&
+                    !candidate.Parent.IsArchived &&
+                    !candidate.Child.IsArchived,
+                cancellationToken);
+
+        return link is null ? NotFound() : link;
+    }
+
+    [HttpPut("{parentId:long}/{childId:long}")]
+    public async Task<IActionResult> PutParentChild(
+        long parentId,
+        long childId,
+        ParentChild request,
+        CancellationToken cancellationToken)
+    {
+        if (parentId != request.ParentId || childId != request.ChildId)
+            return BadRequest();
+
+        var link = await _context.ParentChildren.SingleOrDefaultAsync(
+            candidate =>
+                candidate.ParentId == parentId &&
+                candidate.ChildId == childId,
+            cancellationToken);
+
+        if (link is null)
+            return NotFound();
+
+        if (link.FamilyTreeId != request.FamilyTreeId)
+            return BadRequest("A relationship cannot be moved to another tree.");
+
+        link.Type = request.Type;
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<ParentChild>> PostParentChild(
+        ParentChild request,
+        CancellationToken cancellationToken)
+    {
+        var activeMemberCount = await _context.FamilyMembers.CountAsync(member =>
+                member.FamilyTreeId == request.FamilyTreeId &&
+                !member.IsArchived &&
+                (member.Id == request.ParentId || member.Id == request.ChildId),
+            cancellationToken);
+        if (request.ParentId == request.ChildId || activeMemberCount != 2)
+            return NotFound("Both members must be active members of the specified tree.");
+
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                request.FamilyTreeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
         {
-            _context = context;
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
-        // GET: api/ParentChild
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<ParentChild>>> GetParentChildren()
+        if (await ParentChildCycleRules.WouldCreateCycleAsync(
+                _context,
+                request.FamilyTreeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
         {
-            return await _context.ParentChildren.ToListAsync();
+            return Conflict(ParentChildCycleRules.CycleMessage);
         }
 
-        // GET: api/ParentChild/5
-        [HttpGet("{id}")]
-        public async Task<ActionResult<ParentChild>> GetParentChild(long id)
+        var linkToCreate = new ParentChild
         {
-            var parentChild = await _context.ParentChildren.FindAsync(id);
-
-            if (parentChild == null)
-            {
-                return NotFound();
-            }
-
-            return parentChild;
+            FamilyTreeId = request.FamilyTreeId,
+            ParentId = request.ParentId,
+            ChildId = request.ChildId,
+            Type = request.Type
+        };
+        _context.ParentChildren.Add(linkToCreate);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsParentChildConflict(exception))
+        {
+            return Conflict(
+                ParentChildCycleRules.IsCycleViolation(exception)
+                    ? ParentChildCycleRules.CycleMessage
+                    : DirectRelationshipRules.ConflictMessage);
         }
 
-        // PUT: api/ParentChild/5
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPut("{id}")]
-        public async Task<IActionResult> PutParentChild(long id, ParentChild parentChild)
-        {
-            if (id != parentChild.ParentId)
+        return CreatedAtAction(
+            nameof(GetParentChild),
+            new
             {
-                return BadRequest();
-            }
+                parentId = linkToCreate.ParentId,
+                childId = linkToCreate.ChildId
+            },
+            linkToCreate);
+    }
 
-            _context.Entry(parentChild).State = EntityState.Modified;
+    [HttpDelete("{parentId:long}/{childId:long}")]
+    public async Task<IActionResult> DeleteParentChild(
+        long parentId,
+        long childId,
+        CancellationToken cancellationToken)
+    {
+        var link = await _context.ParentChildren.SingleOrDefaultAsync(
+            candidate =>
+                candidate.ParentId == parentId &&
+                candidate.ChildId == childId,
+            cancellationToken);
 
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!ParentChildExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
+        if (link is null)
+            return NotFound();
 
-            return NoContent();
-        }
-
-        // POST: api/ParentChild
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPost]
-        public async Task<ActionResult<ParentChild>> PostParentChild(ParentChild parentChild)
-        {
-            _context.ParentChildren.Add(parentChild);
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
-                if (ParentChildExists(parentChild.ParentId))
-                {
-                    return Conflict();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
-            return CreatedAtAction("GetParentChild", new { id = parentChild.ParentId }, parentChild);
-        }
-
-        // DELETE: api/ParentChild/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteParentChild(long id)
-        {
-            var parentChild = await _context.ParentChildren.FindAsync(id);
-            if (parentChild == null)
-            {
-                return NotFound();
-            }
-
-            _context.ParentChildren.Remove(parentChild);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
-
-        private bool ParentChildExists(long id)
-        {
-            return _context.ParentChildren.Any(e => e.ParentId == id);
-        }
+        _context.ParentChildren.Remove(link);
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 }

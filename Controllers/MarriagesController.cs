@@ -1,122 +1,158 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
-namespace LafadaluFamilyTree.Controllers
+namespace LafadaluFamilyTree.Controllers;
+
+[Route("api/[controller]")]
+[ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
+public sealed class MarriagesController : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class MarriagesController : ControllerBase
+    private readonly FamilyTreeDbContext _context;
+
+    public MarriagesController(FamilyTreeDbContext context)
     {
-        private readonly FamilyTreeDbContext _context;
+        _context = context;
+    }
 
-        public MarriagesController(FamilyTreeDbContext context)
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<Marriage>>> GetMarriages(
+        [FromQuery] long? treeId,
+        CancellationToken cancellationToken)
+    {
+        if (treeId is null)
+            return BadRequest("A treeId query parameter is required.");
+
+        return await _context.Marriages
+            .AsNoTracking()
+            .Where(marriage =>
+                marriage.FamilyTreeId == treeId.Value &&
+                !marriage.Spouse1.IsArchived &&
+                !marriage.Spouse2.IsArchived)
+            .ToListAsync(cancellationToken);
+    }
+
+    [HttpGet("{spouse1Id:long}/{spouse2Id:long}")]
+    public async Task<ActionResult<Marriage>> GetMarriage(
+        long spouse1Id,
+        long spouse2Id,
+        CancellationToken cancellationToken)
+    {
+        var marriage = await _context.Marriages
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                candidate =>
+                    candidate.Spouse1Id == spouse1Id &&
+                    candidate.Spouse2Id == spouse2Id &&
+                    !candidate.Spouse1.IsArchived &&
+                    !candidate.Spouse2.IsArchived,
+                cancellationToken);
+
+        return marriage is null ? NotFound() : marriage;
+    }
+
+    [HttpPut("{spouse1Id:long}/{spouse2Id:long}")]
+    public async Task<IActionResult> PutMarriage(
+        long spouse1Id,
+        long spouse2Id,
+        Marriage request,
+        CancellationToken cancellationToken)
+    {
+        if (spouse1Id != request.Spouse1Id || spouse2Id != request.Spouse2Id)
+            return BadRequest();
+
+        var marriage = await _context.Marriages.SingleOrDefaultAsync(
+            candidate =>
+                candidate.Spouse1Id == spouse1Id &&
+                candidate.Spouse2Id == spouse2Id,
+            cancellationToken);
+
+        if (marriage is null)
+            return NotFound();
+
+        if (marriage.FamilyTreeId != request.FamilyTreeId)
+            return BadRequest("A marriage cannot be moved to another tree.");
+
+        marriage.DateMarried = request.DateMarried;
+        marriage.DateDivorced = request.DateDivorced;
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<Marriage>> PostMarriage(
+        Marriage request,
+        CancellationToken cancellationToken)
+    {
+        var activeMemberCount = await _context.FamilyMembers.CountAsync(member =>
+                member.FamilyTreeId == request.FamilyTreeId &&
+                !member.IsArchived &&
+                (member.Id == request.Spouse1Id || member.Id == request.Spouse2Id),
+            cancellationToken);
+        if (request.Spouse1Id == request.Spouse2Id || activeMemberCount != 2)
+            return NotFound("Both spouses must be active members of the specified tree.");
+
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                request.FamilyTreeId,
+                request.Spouse1Id,
+                request.Spouse2Id,
+                cancellationToken))
         {
-            _context = context;
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
-        // GET: api/Marriages
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<Marriage>>> GetMarriages()
+        var marriageToCreate = new Marriage
         {
-            return await _context.Marriages.ToListAsync();
+            FamilyTreeId = request.FamilyTreeId,
+            Spouse1Id = request.Spouse1Id,
+            Spouse2Id = request.Spouse2Id,
+            DateMarried = request.DateMarried,
+            DateDivorced = request.DateDivorced
+        };
+        _context.Marriages.Add(marriageToCreate);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
-        // GET: api/Marriages/5
-        [HttpGet("{id}")]
-        public async Task<ActionResult<Marriage>> GetMarriage(long id)
-        {
-            var marriage = await _context.Marriages.FindAsync(id);
-
-            if (marriage == null)
+        return CreatedAtAction(
+            nameof(GetMarriage),
+            new
             {
-                return NotFound();
-            }
+                spouse1Id = marriageToCreate.Spouse1Id,
+                spouse2Id = marriageToCreate.Spouse2Id
+            },
+            marriageToCreate);
+    }
 
-            return marriage;
-        }
+    [HttpDelete("{spouse1Id:long}/{spouse2Id:long}")]
+    public async Task<IActionResult> DeleteMarriage(
+        long spouse1Id,
+        long spouse2Id,
+        CancellationToken cancellationToken)
+    {
+        var marriage = await _context.Marriages.SingleOrDefaultAsync(
+            candidate =>
+                candidate.Spouse1Id == spouse1Id &&
+                candidate.Spouse2Id == spouse2Id,
+            cancellationToken);
 
-        // PUT: api/Marriages/5
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPut("{id}")]
-        public async Task<IActionResult> PutMarriage(long id, Marriage marriage)
-        {
-            if (id != marriage.Spouse1Id)
-            {
-                return BadRequest();
-            }
+        if (marriage is null)
+            return NotFound();
 
-            _context.Entry(marriage).State = EntityState.Modified;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!MarriageExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
-            return NoContent();
-        }
-
-        // POST: api/Marriages
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPost]
-        public async Task<ActionResult<Marriage>> PostMarriage(Marriage marriage)
-        {
-            _context.Marriages.Add(marriage);
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
-                if (MarriageExists(marriage.Spouse1Id))
-                {
-                    return Conflict();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
-            return CreatedAtAction("GetMarriage", new { id = marriage.Spouse1Id }, marriage);
-        }
-
-        // DELETE: api/Marriages/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteMarriage(long id)
-        {
-            var marriage = await _context.Marriages.FindAsync(id);
-            if (marriage == null)
-            {
-                return NotFound();
-            }
-
-            _context.Marriages.Remove(marriage);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
-
-        private bool MarriageExists(long id)
-        {
-            return _context.Marriages.Any(e => e.Spouse1Id == id);
-        }
+        _context.Marriages.Remove(marriage);
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 }

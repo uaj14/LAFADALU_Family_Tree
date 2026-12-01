@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace LafadaluFamilyTree.Models;
 
@@ -25,10 +26,19 @@ public partial class FamilyMember {
 
     public string? Biography { get; set; }
 
+    public MemberVisibility BirthVisibility { get; set; }
+
+    public MemberVisibility DeathVisibility { get; set; }
+
+    public MemberVisibility PhotoVisibility { get; set; }
+
+    public MemberVisibility BiographyVisibility { get; set; }
+
     public bool IsArchived { get; set; }
 
     public DateTime? ArchivedAt { get; set; }
 
+    [ValidateNever]
     public virtual FamilyTree FamilyTree { get; set; } = null!;
 
     public virtual ICollection<Marriage> MarriageSpouse1s { get; set; } = new List<Marriage>();

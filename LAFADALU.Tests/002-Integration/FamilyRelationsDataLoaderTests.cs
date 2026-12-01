@@ -13,13 +13,13 @@ namespace LAFADALU.Tests.Integration;
 /// PostgreSQL database, including starting-person retrieval, parent-child
 /// relationships, marriage relationships, and family-tree isolation.
 ///
-/// The tests use the synthetic family dataset stored in family tree 2,
+/// The tests use the synthetic family dataset stored in family tree 1,
 /// with G3-1-M serving as the designated starting person.
 /// </summary>
 public class FamilyRelationsDataLoaderTests {
     private const string StartingPersonFirstName = "G3-1-M";
     private const string StartingPersonLastName = "Synthetic Test";
-    private const long FamilyTreeId = 2;
+    private const long FamilyTreeId = 1;
 
     /// <summary>
     /// Creates and configures an Entity Framework Core database context
@@ -32,8 +32,8 @@ public class FamilyRelationsDataLoaderTests {
     /// The application directory is located dynamically so that the test
     /// project can access the application's appsettings.json file.
     ///
-    /// Database configuration is loaded from appsettings.json and
-    /// environment variables.
+    /// Database configuration is loaded from appsettings.json, user
+    /// secrets, and environment variables.
     ///
     /// PostgreSQL enum mappings are registered for the gender and
     /// parent-child relationship types.
@@ -41,11 +41,7 @@ public class FamilyRelationsDataLoaderTests {
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
 
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(applicationDirectory)
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddEnvironmentVariables()
-            .Build();
+        var configuration = TestDatabaseConfiguration.Build(applicationDirectory);
 
         var connectionString =
             configuration.GetConnectionString("DefaultConnection");
@@ -58,6 +54,7 @@ public class FamilyRelationsDataLoaderTests {
                 npgsqlOptions => {
                     npgsqlOptions.MapEnum<GenderEnum>("gender");
                     npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+                    npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
                 })
             .Options;
 
@@ -72,7 +69,7 @@ public class FamilyRelationsDataLoaderTests {
     /// The database context used to query family members.
     /// </param>
     /// <returns>
-    /// The FamilyMember entity representing G3-1-M from family tree 2.
+    /// The FamilyMember entity representing G3-1-M from family tree 1.
     /// </returns>
     /// <remarks>
     /// The starting person is identified using the configured first name,
@@ -140,7 +137,7 @@ public class FamilyRelationsDataLoaderTests {
     /// incorrect family tree ID.
     /// </summary>
     /// <remarks>
-    /// The test retrieves a valid member from family tree 2 but attempts
+    /// The test retrieves a valid member from family tree 1 but attempts
     /// to load that member using a different family tree ID.
     ///
     /// The loader should return null because the requested member does

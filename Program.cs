@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using LafadaluFamilyTree.Models;
 using LafadaluFamilyTree.Data;
@@ -11,7 +12,13 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllersWithViews();
+// Add services to the container.
+builder.Services
+    .AddControllersWithViews()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(
+            new JsonStringEnumConverter()));
+builder.Services.AddOpenApi();
 
 // Database. The connection string comes from user secrets or environment variables, never from appsettings.json.
 builder.Services.AddDbContext<FamilyTreeDbContext>(options =>
@@ -21,12 +28,18 @@ builder.Services.AddDbContext<FamilyTreeDbContext>(options =>
         {
             npgsqlOptions.MapEnum<GenderEnum>("gender");
             npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
+            npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
+            npgsqlOptions.MapEnum<TreeRole>("tree_role");
+            npgsqlOptions.MapEnum<InvitationStatus>("invitation_status");
         }));
 
 // Services
 builder.Services.AddScoped<FamilyRelationsDataLoader>();
+builder.Services.AddScoped<FamilyRelationsIdentifier>();
 builder.Services.AddScoped<FamilyGraphDataGenerator>();
+builder.Services.AddScoped<TreeAccessService>();
 builder.Services.AddSingleton<PasswordService>();
+builder.Services.AddScoped<TreeMembershipAuthorizationFilter>();
 
 // Authentication: an HttpOnly, Secure, SameSite=Strict cookie. The browser's JavaScript never sees the session.
 // The "__Host-" prefix makes the browser refuse the cookie unless it is Secure, path "/", and host-only.
@@ -57,7 +70,7 @@ builder.Services
         };
     });
 
-// Authorization. API controllers opt in with [Authorize] (see Patches/existing-controllers-authorize.txt).
+// API controllers opt in to authentication and enforce per-tree membership and roles.
 // A global fallback policy is deliberately not used: it would also block the MVC pages and static files.
 builder.Services.AddAuthorization();
 
@@ -77,6 +90,12 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
 
 if (!app.Environment.IsDevelopment())
 {

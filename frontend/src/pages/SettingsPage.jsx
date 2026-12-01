@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api } from '../api'
+import { api, USE_DOTNET } from '../api'
 import { useApi } from '../hooks/useApi'
 import { useTree } from './TreeShell'
 import { useAuth } from '../context/AuthContext'
@@ -23,9 +23,9 @@ export default function SettingsPage() {
         </div>
       </div>
       {isOwner && <GeneralSection key={JSON.stringify([tree.name, tree.description])} tree={tree} treeId={treeId} setTree={setTree} />}
-      <TemplateSection tree={tree} treeId={treeId} canEdit={canEdit} setTree={setTree} />
-      <PrivacySection key={JSON.stringify([tree.visibility, tree.defaultFieldVisibility])} tree={tree} treeId={treeId} isOwner={isOwner} setTree={setTree} />
-      <AccessSection treeId={treeId} isOwner={isOwner} />
+      {!USE_DOTNET && <TemplateSection tree={tree} treeId={treeId} canEdit={canEdit} setTree={setTree} />}
+      {!USE_DOTNET && <PrivacySection key={JSON.stringify([tree.visibility, tree.defaultFieldVisibility])} tree={tree} treeId={treeId} isOwner={isOwner} setTree={setTree} />}
+      {!USE_DOTNET && <AccessSection treeId={treeId} isOwner={isOwner} />}
       {isOwner && <DangerSection tree={tree} treeId={treeId} />}
     </main>
   )

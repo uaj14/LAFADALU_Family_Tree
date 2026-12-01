@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace LafadaluFamilyTree.Models;
 
@@ -14,7 +15,9 @@ public partial class Marriage {
 
     public long FamilyTreeId { get; set; }
 
+    [ValidateNever]
     public virtual FamilyMember Spouse1 { get; set; } = null!;
 
+    [ValidateNever]
     public virtual FamilyMember Spouse2 { get; set; } = null!;
 }

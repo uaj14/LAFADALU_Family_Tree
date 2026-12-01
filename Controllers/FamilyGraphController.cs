@@ -1,79 +1,198 @@
-
-using LafadaluFamilyTree.Data;
 using LAFADALU.Services;
 using LAFADALU.Services.FamilyGraph;
-using Microsoft.AspNetCore.Mvc;
+using LafadaluFamilyTree.Data;
+using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 
 namespace LafadaluFamilyTree.Controllers;
 
+/// <summary>A calculated relationship from one family-tree member to another.</summary>
+public sealed record FamilyRelationshipResponse(
+    long MemberId,
+    int Lineage,
+    string Label,
+    string Category,
+    string? Side,
+    bool IsInLaw,
+    bool IsAdoptive);
+
 [ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 [Route("api/familytrees")]
+[Route("api/trees")]
 public sealed class FamilyGraphController : ControllerBase {
-    private readonly FamilyTreeDbContext _context;
     private readonly FamilyRelationsDataLoader _dataLoader;
     private readonly FamilyGraphDataGenerator _graphGenerator;
+    private readonly FamilyRelationsIdentifier _relationsIdentifier;
+    private readonly FamilyTreeDbContext _context;
 
     public FamilyGraphController(
-        FamilyTreeDbContext context,
         FamilyRelationsDataLoader dataLoader,
-        FamilyGraphDataGenerator graphGenerator) {
-        _context = context;
+        FamilyGraphDataGenerator graphGenerator,
+        FamilyRelationsIdentifier relationsIdentifier,
+        FamilyTreeDbContext context) {
         _dataLoader = dataLoader;
         _graphGenerator = graphGenerator;
+        _relationsIdentifier = relationsIdentifier;
+        _context = context;
     }
 
-    /// <summary>
-    /// Retrieves the family graph for a family tree.
-    ///
-    /// If no starting person is specified, the first member
-    /// in the family tree is used as the starting point.
-    ///
-    /// The DataLoader retrieves the connected family graph.
-    /// The generator converts it into nodes and links.
-    /// ASP.NET Core automatically serializes the result to JSON.
-    /// </summary>
-    [HttpGet("{familyTreeId:long}/graph")]
+    [HttpGet("{treeId:long}/graph")]
+    [ProducesResponseType(typeof(FamilyGraphData), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetFamilyGraph(
-        long familyTreeId,
-        [FromQuery] long? startingPersonId = null) {
-        // Find a starting person if the caller did not specify one.
-        var selectedPersonId = startingPersonId ??
-            await _context.FamilyMembers
-                .Where(m => m.FamilyTreeId == familyTreeId)
-                .OrderBy(m => m.Id)
-                .Select(m => (long?)m.Id)
-                .FirstOrDefaultAsync();
+        long treeId,
+        [FromQuery] long? startingPersonId = null,
+        CancellationToken cancellationToken = default) {
+        if (!await _context.FamilyTrees.AnyAsync(
+                tree => tree.Id == treeId,
+                cancellationToken)) {
+            return NotFound();
+        }
 
-        // No members were found in this family tree.
-        if (selectedPersonId is null) {
+        var members = await _dataLoader.LoadFamilyTreeMembersAsync(
+            treeId,
+            cancellationToken);
+
+        if (startingPersonId is not null &&
+            members.All(m => m.Id != startingPersonId.Value)) {
             return NotFound(
-                $"No family members found in family tree {familyTreeId}.");
+                "The starting person does not belong to this family tree or is archived.");
         }
 
-        // Make sure the specified starting person belongs to this tree.
-        var personExists = await _context.FamilyMembers.AnyAsync(m =>
-            m.Id == selectedPersonId.Value &&
-            m.FamilyTreeId == familyTreeId);
+        return Ok(_graphGenerator.Generate(members));
+    }
 
-        if (!personExists) {
-            return NotFound(
-                "The starting person does not belong to this family tree.");
-        }
+    [HttpGet("{treeId:long}/members/{startingPersonId:long}/relationships")]
+    [ProducesResponseType(typeof(IReadOnlyList<FamilyRelationshipResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<FamilyRelationshipResponse>>> GetRelationships(
+        long treeId,
+        long startingPersonId,
+        CancellationToken cancellationToken) {
+        var startingPerson = await LoadStartingPersonAsync(
+            treeId,
+            startingPersonId,
+            cancellationToken);
 
-        // Load the connected family graph from PostgreSQL.
-        var loadedGraph = await _dataLoader.LoadFamilyGraphAsync(
-            familyTreeId,
-            selectedPersonId.Value);
+        if (startingPerson is null)
+            return NotFound();
 
-        if (loadedGraph is null) {
-            return NotFound("The family graph could not be loaded.");
-        }
+        var relationships = _relationsIdentifier.Tree(startingPerson)
+            .Where(result => result.Person.Id != startingPersonId)
+            .Select(ToResponse)
+            .ToList();
 
-        // Convert the loaded graph into D3-compatible nodes and links.
-        var graph = _graphGenerator.Generate(loadedGraph);
+        return Ok(relationships);
+    }
 
-        // ASP.NET Core automatically converts the result into JSON.
-        return Ok(graph);
+    [HttpGet("{treeId:long}/relationship")]
+    [ProducesResponseType(typeof(FamilyRelationshipResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<FamilyRelationshipResponse?>> GetRelationship(
+        long treeId,
+        [FromQuery] long from,
+        [FromQuery] long to,
+        CancellationToken cancellationToken) {
+        var startingPerson = await LoadStartingPersonAsync(
+            treeId,
+            from,
+            cancellationToken);
+
+        if (startingPerson is null)
+            return NotFound();
+
+        var targetExists = await _context.FamilyMembers.AnyAsync(
+            member =>
+                member.Id == to &&
+                member.FamilyTreeId == treeId &&
+                !member.IsArchived,
+            cancellationToken);
+
+        if (!targetExists)
+            return NotFound();
+
+        var relationship = _relationsIdentifier.Tree(startingPerson)
+            .FirstOrDefault(result => result.Person.Id == to);
+
+        return Ok(relationship is null ? null : ToResponse(relationship));
+    }
+
+    private async Task<FamilyMember?> LoadStartingPersonAsync(
+        long treeId,
+        long startingPersonId,
+        CancellationToken cancellationToken) {
+        if (!await _context.FamilyTrees.AnyAsync(
+                tree => tree.Id == treeId,
+                cancellationToken))
+            return null;
+
+        return await _dataLoader.LoadFamilyGraphAsync(
+            treeId,
+            startingPersonId,
+            cancellationToken);
+    }
+
+    private static FamilyRelationshipResponse ToResponse(
+        FamilyRelationshipResult result) {
+        var label = result.Relationship;
+        var category = GetCategory(label);
+        var side = label.StartsWith("Paternal ", StringComparison.OrdinalIgnoreCase)
+            ? "paternal"
+            : label.StartsWith("Maternal ", StringComparison.OrdinalIgnoreCase)
+                ? "maternal"
+                : null;
+
+        return new FamilyRelationshipResponse(
+            result.Person.Id,
+            result.Lineage,
+            label,
+            category,
+            side,
+            category == "in_law" || label.Contains("(by marriage)", StringComparison.OrdinalIgnoreCase),
+            result.IsAdoptive);
+    }
+
+    private static string GetCategory(string label) {
+        if (label.Contains("-in-law", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("(by marriage)", StringComparison.OrdinalIgnoreCase))
+            return "in_law";
+        if (label.Contains("Grandparent", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Grandfather", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Grandmother", StringComparison.OrdinalIgnoreCase))
+            return "grandparent";
+        if (label.Contains("Grandchild", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Grandson", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Granddaughter", StringComparison.OrdinalIgnoreCase))
+            return "grandchild";
+        if (label.Contains("Father", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Mother", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Parent", StringComparison.OrdinalIgnoreCase))
+            return "parent";
+        if (label.Contains("Brother", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Sister", StringComparison.OrdinalIgnoreCase) ||
+            label.Equals("Sibling", StringComparison.OrdinalIgnoreCase))
+            return "sibling";
+        if (label.Contains("Son", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Daughter", StringComparison.OrdinalIgnoreCase) ||
+            label.Equals("Child", StringComparison.OrdinalIgnoreCase))
+            return "child";
+        if (label.Contains("Aunt", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Uncle", StringComparison.OrdinalIgnoreCase))
+            return "aunt_uncle";
+        if (label.Contains("Nephew", StringComparison.OrdinalIgnoreCase) ||
+            label.Contains("Niece", StringComparison.OrdinalIgnoreCase))
+            return "niece_nephew";
+        if (label.Contains("Cousin", StringComparison.OrdinalIgnoreCase))
+            return "cousin";
+        if (label.Equals("Husband", StringComparison.OrdinalIgnoreCase) ||
+            label.Equals("Wife", StringComparison.OrdinalIgnoreCase) ||
+            label.Equals("Spouse", StringComparison.OrdinalIgnoreCase))
+            return "spouse";
+        return "other";
     }
 }

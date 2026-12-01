@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api } from '../api'
+import { api, USE_DOTNET } from '../api'
 import { useApi, useAction } from '../hooks/useApi'
 import { useTree } from './TreeShell'
 import { useToast } from '../context/ToastContext'
@@ -85,7 +85,7 @@ export default function MemberProfilePage() {
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <Link className="btn" to={`/trees/${treeId}?focus=${id}`}>Show in tree</Link>
-          {canEdit && tree.rootMemberId !== id && <button className="btn" onClick={makeRoot}>Open tree from here</button>}
+          {canEdit && !USE_DOTNET && tree.rootMemberId !== id && <button className="btn" onClick={makeRoot}>Open tree from here</button>}
           {canEdit && <Link className="btn btn-primary" to={`/trees/${treeId}/people/${id}/edit`}>Edit</Link>}
         </div>
       </div>

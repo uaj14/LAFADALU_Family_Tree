@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, fieldError } from '../api'
+import { api, fieldError, USE_DOTNET } from '../api'
 import { useApi } from '../hooks/useApi'
 import { useTree } from './TreeShell'
 import { useToast } from '../context/ToastContext'
@@ -144,12 +144,12 @@ export default function MemberFormPage() {
           <Field label="Date of birth" error={fieldError(error, 'birthDate')}>{dateInput('birthDate')}</Field>
           <Field label="Date of death" hint="Leave empty if living." error={fieldError(error, 'deathDate')}>{dateInput('deathDate')}</Field>
         </div>
-        <Field label="Place of birth" error={fieldError(error, 'birthPlace')}>
+        {!USE_DOTNET && <Field label="Place of birth" error={fieldError(error, 'birthPlace')}>
           {(p) =>
             hidden.includes('birthPlace')
               ? <input {...p} className="input" disabled placeholder="Hidden from you" />
               : <input {...p} className="input" value={form.birthPlace} onChange={set('birthPlace')} />}
-        </Field>
+        </Field>}
         <Field label="Photo link (optional)" hint="A link to an image, for example from a shared album." error={fieldError(error, 'photoUrl')}>
           {(p) =>
             hidden.includes('photoUrl')
@@ -173,7 +173,7 @@ export default function MemberFormPage() {
           </fieldset>
         )}
 
-        {isOwner && (
+        {isOwner && !USE_DOTNET && (
           <details className="field">
             <summary className="label" style={{ cursor: 'pointer' }}>Who can see these details</summary>
             <p className="hint" style={{ margin: '0.4rem 0 0.6rem' }}>Names are always visible to tree members. Everything else follows the tree’s defaults unless you change it here.</p>
