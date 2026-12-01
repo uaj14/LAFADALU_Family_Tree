@@ -1,9 +1,12 @@
 using LafadaluFamilyTree.Controllers;
+using LafadaluFamilyTree.Contracts;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
 using LafadaluFamilyTree.Security;
 using LAFADALU.Services;
+using LAFADALU.Services.FamilyGraph;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -11,6 +14,8 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using System.Security.Claims;
 
@@ -88,6 +93,16 @@ public sealed class ApiEditingIntegrationTests {
         await using var transaction = await context.Database.BeginTransactionAsync();
         var filter = new TreeMembershipAuthorizationFilter(context);
 
+        var unauthenticated = await AuthorizeAsyncForTest(
+            filter,
+            context,
+            TestTreeId,
+            null,
+            "GetTree",
+            "GET");
+        Assert.IsType<UnauthorizedResult>(unauthenticated.Result);
+        Assert.False(unauthenticated.NextCalled);
+
         var nonmemberController = new TreeDataController(context) {
             ControllerContext = new ControllerContext {
                 HttpContext = new DefaultHttpContext {
@@ -136,6 +151,39 @@ public sealed class ApiEditingIntegrationTests {
         var nonmember = await AuthorizeAsync(999999, "GetTree", "GET");
         Assert.IsType<NotFoundResult>(nonmember.Result);
         Assert.False(nonmember.NextCalled);
+
+        var authentication = new RecordingAuthenticationService();
+        using var services = new ServiceCollection()
+            .AddSingleton<IAuthenticationService>(authentication)
+            .BuildServiceProvider();
+        var loginController = new AuthController(
+            context,
+            new PasswordService(),
+            NullLogger<AuthController>.Instance) {
+            ControllerContext = new ControllerContext {
+                HttpContext = new DefaultHttpContext { RequestServices = services }
+            }
+        };
+        var login = await loginController.Login(
+            new LoginRequest("test@test.ca", "pass"),
+            CancellationToken.None);
+        Assert.IsType<OkObjectResult>(login);
+        Assert.NotNull(authentication.SignedInPrincipal);
+        var ownerTrees = await new TreeDataController(context) {
+            ControllerContext = new ControllerContext {
+                HttpContext = new DefaultHttpContext {
+                    User = authentication.SignedInPrincipal!
+                }
+            }
+        }.GetTrees(CancellationToken.None);
+        Assert.Contains(
+            Assert.IsType<OkObjectResult>(ownerTrees.Result).Value
+                as IReadOnlyList<TreeResponse> ?? [],
+            tree => tree.Id == 1);
+        Assert.Contains(
+            Assert.IsType<OkObjectResult>(ownerTrees.Result).Value
+                as IReadOnlyList<TreeResponse> ?? [],
+            tree => tree.Id == 2);
 
         var foreignMemberId = await context.FamilyMembers
             .Where(member => member.FamilyTreeId == 2)
@@ -223,7 +271,326 @@ public sealed class ApiEditingIntegrationTests {
             });
     }
 
+    private static async Task<FilterOutcome> AuthorizeAsyncForTest(
+        TreeMembershipAuthorizationFilter filter,
+        FamilyTreeDbContext context,
+        long treeId,
+        long? userId,
+        string action,
+        string method) {
+        var httpContext = new DefaultHttpContext();
+        if (userId is not null) {
+            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString())],
+                "test"));
+        }
+        httpContext.Request.Method = method;
+        var routeData = new RouteData();
+        routeData.Values["action"] = action;
+        routeData.Values["treeId"] = treeId.ToString();
+        var actionContext = new ActionContext(httpContext, routeData, new ActionDescriptor());
+        var controller = new TreeDataController(context);
+        var filters = new List<IFilterMetadata>();
+        var executingContext = new ActionExecutingContext(
+            actionContext,
+            filters,
+            new Dictionary<string, object?> { ["treeId"] = treeId },
+            controller);
+        var nextCalled = false;
+        ActionExecutionDelegate next = () => {
+            nextCalled = true;
+            return Task.FromResult(new ActionExecutedContext(actionContext, filters, controller));
+        };
+        await filter.OnActionExecutionAsync(executingContext, next);
+        return new FilterOutcome(executingContext.Result, nextCalled);
+    }
+
+    [Fact]
+    public async Task GraphApi_ReturnsGraphRelationshipsAndNotFoundForInvalidResources() {
+        await using var context = await CreateDbContextAsync();
+        var controller = new FamilyGraphController(
+            new FamilyRelationsDataLoader(context),
+            new FamilyGraphDataGenerator(),
+            new FamilyRelationsIdentifier(),
+            context);
+        var expectedMemberCount = await context.FamilyMembers.CountAsync(
+            member => member.FamilyTreeId == TestTreeId && !member.IsArchived);
+        var graphResult = Assert.IsType<OkObjectResult>(
+            await controller.GetFamilyGraph(TestTreeId));
+        var graph = Assert.IsType<FamilyGraphData>(graphResult.Value);
+        Assert.Equal(expectedMemberCount, graph.Nodes.Count);
+        Assert.NotEmpty(graph.Links);
+        Assert.All(graph.Nodes, node => Assert.Equal(TestTreeId, node.FamilyTreeId));
+
+        Assert.IsType<NotFoundResult>(
+            await controller.GetFamilyGraph(long.MaxValue));
+        var foreignMemberId = await context.FamilyMembers
+            .Where(member => member.FamilyTreeId == 2)
+            .Select(member => member.Id)
+            .FirstAsync();
+        Assert.IsType<NotFoundObjectResult>(
+            await controller.GetFamilyGraph(TestTreeId, foreignMemberId));
+
+        var greatGreatGrandchild = Assert.Single(
+            Assert.IsType<OkObjectResult>(
+                (await controller.GetRelationships(TestTreeId, 1, CancellationToken.None)).Result)
+                .Value as IReadOnlyList<FamilyRelationshipResponse> ?? [],
+            result => result.MemberId == 31);
+        Assert.Equal("Great-Great-Grandson", greatGreatGrandchild.Label);
+        Assert.Equal(4, greatGreatGrandchild.Lineage);
+
+        var inLaw = Assert.Single(
+            Assert.IsType<OkObjectResult>(
+                (await controller.GetRelationships(TestTreeId, 7, CancellationToken.None)).Result)
+                .Value as IReadOnlyList<FamilyRelationshipResponse> ?? [],
+            result => result.MemberId == 6);
+        Assert.Equal("Paternal Uncle (by marriage)", inLaw.Label);
+        Assert.Equal("in_law", inLaw.Category);
+        Assert.Equal("paternal", inLaw.Side);
+        Assert.True(inLaw.IsInLaw);
+
+        var emptyTree = new FamilyTree {
+            CreatedBy = 1,
+            Name = $"EmptyGraphTest{Guid.NewGuid():N}"
+        };
+        context.FamilyTrees.Add(emptyTree);
+        await context.SaveChangesAsync();
+        try {
+            var emptyGraphResult = Assert.IsType<OkObjectResult>(
+                await controller.GetFamilyGraph(emptyTree.Id));
+            var emptyGraph = Assert.IsType<FamilyGraphData>(emptyGraphResult.Value);
+            Assert.Empty(emptyGraph.Nodes);
+            Assert.Empty(emptyGraph.Links);
+        }
+        finally {
+            context.FamilyTrees.Remove(emptyTree);
+            await context.SaveChangesAsync();
+        }
+
+        var parent = new FamilyMember {
+            FamilyTreeId = TestTreeId,
+            FirstName = $"ApiAdoptiveParent{Guid.NewGuid():N}",
+            LastName = "ApiTest",
+            Gender = GenderEnum.Female
+        };
+        var child = new FamilyMember {
+            FamilyTreeId = TestTreeId,
+            FirstName = $"ApiAdoptiveChild{Guid.NewGuid():N}",
+            LastName = "ApiTest",
+            Gender = GenderEnum.Male
+        };
+        context.FamilyMembers.AddRange(parent, child);
+        await context.SaveChangesAsync();
+        var parentLink = new ParentChild {
+            FamilyTreeId = TestTreeId,
+            ParentId = parent.Id,
+            ChildId = child.Id,
+            Type = ParentChildType.Adoptive
+        };
+        context.ParentChildren.Add(parentLink);
+        await context.SaveChangesAsync();
+
+        try {
+            var relationships = await controller.GetRelationships(
+                TestTreeId,
+                child.Id,
+                CancellationToken.None);
+            var parentRelationship = Assert.Single(
+                Assert.IsType<OkObjectResult>(relationships.Result).Value
+                    as IReadOnlyList<FamilyRelationshipResponse> ?? [],
+                result => result.MemberId == parent.Id);
+            Assert.Equal("Mother", parentRelationship.Label);
+            Assert.Equal("parent", parentRelationship.Category);
+            Assert.True(parentRelationship.IsAdoptive);
+
+            var pairwise = await controller.GetRelationship(
+                TestTreeId,
+                child.Id,
+                parent.Id,
+                CancellationToken.None);
+            var pairwiseRelationship = Assert.IsType<FamilyRelationshipResponse>(
+                Assert.IsType<OkObjectResult>(pairwise.Result).Value);
+            Assert.Equal(parentRelationship, pairwiseRelationship);
+
+            Assert.IsType<NotFoundResult>(
+                (await controller.GetRelationships(
+                    TestTreeId,
+                    long.MaxValue,
+                    CancellationToken.None)).Result);
+        }
+        finally {
+            context.ParentChildren.Remove(parentLink);
+            context.FamilyMembers.RemoveRange(parent, child);
+            await context.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task TreeDataApi_CreatesReadsUpdatesAndDeletesMembersAndRelationships() {
+        await using var context = await CreateDbContextAsync();
+        var controller = new TreeDataController(context);
+        var createdMemberIds = new List<long>();
+
+        try {
+            async Task<FamilyMember> CreateMemberAsync(string firstName, GenderEnum gender) {
+                var result = await controller.CreateMember(
+                    TestTreeId,
+                    new CreateTreeMemberRequest {
+                        FirstName = firstName,
+                        LastName = "ApiCrudTest",
+                        Gender = gender
+                    },
+                    CancellationToken.None);
+                var member = Assert.IsType<TreeMemberResponse>(
+                    Assert.IsType<CreatedAtActionResult>(result.Result).Value);
+                createdMemberIds.Add(member.Id);
+                return await context.FamilyMembers.SingleAsync(row => row.Id == member.Id);
+            }
+
+            var parent = await CreateMemberAsync($"ApiParent{Guid.NewGuid():N}", GenderEnum.Male);
+            var child = await CreateMemberAsync($"ApiChild{Guid.NewGuid():N}", GenderEnum.Female);
+            var spouse = await CreateMemberAsync($"ApiSpouse{Guid.NewGuid():N}", GenderEnum.Unspecified);
+            Assert.IsType<OkObjectResult>(
+                (await controller.GetMember(TestTreeId, parent.Id, CancellationToken.None)).Result);
+            var updatedMember = await controller.UpdateMember(
+                TestTreeId,
+                parent.Id,
+                new UpdateTreeMemberRequest {
+                    FirstName = "ApiParentUpdated",
+                    LastName = "ApiCrudTest",
+                    Gender = GenderEnum.Male
+                },
+                CancellationToken.None);
+            Assert.Equal(
+                "ApiParentUpdated",
+                Assert.IsType<TreeMemberResponse>(
+                    Assert.IsType<OkObjectResult>(updatedMember.Result).Value).FirstName);
+
+            var parentLink = await controller.CreateParentLink(
+                TestTreeId,
+                new CreateParentLinkRequest(parent.Id, child.Id, ParentChildType.Biological),
+                CancellationToken.None);
+            Assert.IsType<CreatedResult>(parentLink.Result);
+            Assert.Contains(
+                Assert.IsType<OkObjectResult>(
+                    (await controller.GetParentLinks(TestTreeId, CancellationToken.None)).Result).Value
+                    as IReadOnlyList<ParentLinkResponse> ?? [],
+                link => link.ParentId == parent.Id && link.ChildId == child.Id);
+
+            var updatedLink = await controller.UpdateParentLink(
+                TestTreeId,
+                parent.Id,
+                child.Id,
+                new UpdateParentLinkRequest(ParentChildType.Adoptive),
+                CancellationToken.None);
+            Assert.Equal(
+                ParentChildType.Adoptive,
+                Assert.IsType<ParentLinkResponse>(
+                    Assert.IsType<OkObjectResult>(updatedLink.Result).Value).Type);
+
+            var marriage = await controller.CreateMarriage(
+                TestTreeId,
+                new CreateMarriageRequest(child.Id, spouse.Id, null, null),
+                CancellationToken.None);
+            Assert.IsType<CreatedResult>(marriage.Result);
+            var marriedOn = new DateOnly(2020, 1, 2);
+            var divorcedOn = new DateOnly(2024, 3, 4);
+            var updatedMarriage = await controller.UpdateMarriage(
+                TestTreeId,
+                child.Id,
+                spouse.Id,
+                new UpdateMarriageRequest(marriedOn, divorcedOn),
+                CancellationToken.None);
+            var updatedMarriageResponse = Assert.IsType<MarriageResponse>(
+                Assert.IsType<OkObjectResult>(updatedMarriage.Result).Value);
+            Assert.Equal(marriedOn, updatedMarriageResponse.DateMarried);
+            Assert.Equal(divorcedOn, updatedMarriageResponse.DateDivorced);
+            Assert.Contains(
+                Assert.IsType<OkObjectResult>(
+                    (await controller.GetMarriages(TestTreeId, CancellationToken.None)).Result).Value
+                    as IReadOnlyList<MarriageResponse> ?? [],
+                value => value.Spouse1Id == child.Id && value.Spouse2Id == spouse.Id);
+
+            Assert.IsType<NoContentResult>(await controller.DeleteParentLink(
+                TestTreeId,
+                parent.Id,
+                child.Id,
+                CancellationToken.None));
+            Assert.IsType<NoContentResult>(await controller.DeleteMarriage(
+                TestTreeId,
+                child.Id,
+                spouse.Id,
+                CancellationToken.None));
+
+            foreach (var memberId in createdMemberIds) {
+                Assert.IsType<NoContentResult>(await controller.DeleteMember(
+                    TestTreeId,
+                    memberId,
+                    CancellationToken.None));
+            }
+            createdMemberIds.Clear();
+        }
+        finally {
+            if (createdMemberIds.Count > 0) {
+                var links = await context.ParentChildren
+                    .Where(link =>
+                        createdMemberIds.Contains(link.ParentId) ||
+                        createdMemberIds.Contains(link.ChildId))
+                    .ToListAsync();
+                var marriages = await context.Marriages
+                    .Where(marriage =>
+                        createdMemberIds.Contains(marriage.Spouse1Id) ||
+                        createdMemberIds.Contains(marriage.Spouse2Id))
+                    .ToListAsync();
+                var members = await context.FamilyMembers
+                    .Where(member => createdMemberIds.Contains(member.Id))
+                    .ToListAsync();
+                context.ParentChildren.RemoveRange(links);
+                context.Marriages.RemoveRange(marriages);
+                context.FamilyMembers.RemoveRange(members);
+                await context.SaveChangesAsync();
+            }
+        }
+    }
+
     private sealed record FilterOutcome(IActionResult? Result, bool NextCalled);
+
+    private sealed class RecordingAuthenticationService : IAuthenticationService {
+        public ClaimsPrincipal? SignedInPrincipal { get; private set; }
+
+        public Task<AuthenticateResult> AuthenticateAsync(
+            HttpContext context,
+            string? scheme) =>
+            Task.FromResult(AuthenticateResult.NoResult());
+
+        public Task ChallengeAsync(
+            HttpContext context,
+            string? scheme,
+            AuthenticationProperties? properties) =>
+            throw new NotSupportedException();
+
+        public Task ForbidAsync(
+            HttpContext context,
+            string? scheme,
+            AuthenticationProperties? properties) =>
+            throw new NotSupportedException();
+
+        public Task SignInAsync(
+            HttpContext context,
+            string? scheme,
+            ClaimsPrincipal principal,
+            AuthenticationProperties? properties) {
+            SignedInPrincipal = principal;
+            context.User = principal;
+            return Task.CompletedTask;
+        }
+
+        public Task SignOutAsync(
+            HttpContext context,
+            string? scheme,
+            AuthenticationProperties? properties) =>
+            Task.CompletedTask;
+    }
 
     [Fact]
     public async Task TestUser_HasExpectedCredentialsAndOwnsTestTree() {

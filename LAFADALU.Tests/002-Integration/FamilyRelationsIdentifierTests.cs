@@ -63,6 +63,117 @@ public class FamilyRelationsIdentifierTests {
     }
 
     [Fact]
+    public void Tree_IdentifiesCommonRelationshipsFromBothPerspectives() {
+        var father = NewMember(900101, GenderEnum.Male);
+        var mother = NewMember(900102, GenderEnum.Female);
+        var origin = NewMember(900103, GenderEnum.Male);
+        var sibling = NewMember(900104, GenderEnum.Female);
+        var spouse = NewMember(900105, GenderEnum.Female);
+        var child = NewMember(900106, GenderEnum.Male);
+        var grandchild = NewMember(900107, GenderEnum.Female);
+
+        AddParentChild(father, origin);
+        AddParentChild(mother, origin);
+        AddParentChild(father, sibling);
+        AddParentChild(mother, sibling);
+        AddParentChild(origin, child);
+        AddParentChild(child, grandchild);
+        AddMarriage(origin, spouse);
+
+        var originResults = new FamilyRelationsIdentifier().Tree(origin);
+        AssertRelationship(originResults, father.Id, "Father", 110);
+        AssertRelationship(originResults, mother.Id, "Mother", 210);
+        AssertRelationship(originResults, sibling.Id, "Sister", 111);
+        AssertRelationship(originResults, child.Id, "Son", 1);
+        AssertRelationship(originResults, grandchild.Id, "Granddaughter", 2);
+        AssertRelationship(originResults, spouse.Id, "Wife", 1000);
+
+        var reverseResults = new FamilyRelationsIdentifier().Tree(child);
+        AssertRelationship(reverseResults, origin.Id, "Father", 110);
+        AssertRelationship(reverseResults, grandchild.Id, "Daughter", 1);
+
+        var siblingResults = new FamilyRelationsIdentifier().Tree(sibling);
+        AssertRelationship(siblingResults, origin.Id, "Brother", 111);
+
+        var spouseResults = new FamilyRelationsIdentifier().Tree(spouse);
+        AssertRelationship(spouseResults, origin.Id, "Husband", 1000);
+    }
+
+    [Fact]
+    public void Tree_IdentifiesParentSiblingAndChildInLawsFromMarriagePaths() {
+        var parent = NewMember(900201, GenderEnum.Male);
+        var parentInLaw = NewMember(900202, GenderEnum.Male);
+        var otherParent = NewMember(900203, GenderEnum.Female);
+        var origin = NewMember(900204, GenderEnum.Male);
+        var sibling = NewMember(900205, GenderEnum.Female);
+        var siblingInLaw = NewMember(900206, GenderEnum.Male);
+        var child = NewMember(900207, GenderEnum.Female);
+        var childInLaw = NewMember(900208, GenderEnum.Male);
+
+        AddParentChild(parent, origin);
+        AddParentChild(otherParent, origin);
+        AddParentChild(parent, sibling);
+        AddParentChild(otherParent, sibling);
+        AddParentChild(origin, child);
+        AddMarriage(parent, parentInLaw);
+        AddMarriage(sibling, siblingInLaw);
+        AddMarriage(child, childInLaw);
+
+        var results = new FamilyRelationsIdentifier().Tree(origin);
+
+        AssertRelationship(results, parentInLaw.Id, "Father (by marriage)", 10110);
+        AssertRelationship(results, siblingInLaw.Id, "Brother-in-law", 10111);
+        AssertRelationship(results, childInLaw.Id, "Son-in-law", 10001);
+    }
+
+    [Fact]
+    public void Tree_TerminatesOnPreExistingCycleAndResetsVisitedFlags() {
+        var first = NewMember(900301, GenderEnum.Male);
+        var second = NewMember(900302, GenderEnum.Female);
+        AddParentChild(first, second);
+        AddParentChild(second, first);
+
+        var results = new FamilyRelationsIdentifier().Tree(first);
+
+        Assert.Equal(2, results.Count);
+        Assert.Contains(results, result => result.Person.Id == first.Id);
+        Assert.Contains(results, result => result.Person.Id == second.Id);
+        Assert.False(first.Visited);
+        Assert.False(second.Visited);
+    }
+
+    [Theory]
+    [InlineData(145, GenderEnum.Male, "Paternal Third Cousin Once Removed")]
+    [InlineData(154, GenderEnum.Female, "Paternal Third Cousin Once Removed")]
+    [InlineData(246, GenderEnum.Male, "Maternal Third Cousin Twice Removed")]
+    [InlineData(264, GenderEnum.Female, "Maternal Third Cousin Twice Removed")]
+    [InlineData(148, GenderEnum.Male, "Paternal Third Cousin 4 Times Removed")]
+    [InlineData(184, GenderEnum.Female, "Paternal Third Cousin 4 Times Removed")]
+    public void PrintRelationship_IdentifiesExtendedCousinRemovalLabels(
+        int lineage,
+        GenderEnum gender,
+        string expectedRelationship) {
+        Assert.Equal(
+            expectedRelationship,
+            FamilyRelationsIdentifier.PrintRelationship(gender, lineage));
+    }
+
+    [Theory]
+    [InlineData(10110, GenderEnum.Male, "Father (by marriage)")]
+    [InlineData(10011, GenderEnum.Female, "Sister-in-law")]
+    [InlineData(10111, GenderEnum.Female, "Sister-in-law")]
+    [InlineData(10001, GenderEnum.Male, "Son-in-law")]
+    [InlineData(10122, GenderEnum.Female, "Paternal Cousin-in-law")]
+    public void PrintRelationship_IdentifiesDirectAndCollateralInLawSuffixes(
+        int lineage,
+        GenderEnum gender,
+        string expectedRelationship) {
+        Assert.Equal(
+            expectedRelationship,
+            FamilyRelationsIdentifier.PrintRelationship(gender, lineage));
+    }
+
+    [Fact]
     public void Tree_IdentifiesGreatGreatGrandparentAuntUncleAndThirdCousin() {
         var origin = NewMember(910001, GenderEnum.Male);
         var parent1 = NewMember(910002, GenderEnum.Male);
@@ -172,6 +283,15 @@ public class FamilyRelationsIdentifierTests {
         };
         parent.Children.Add(relation);
         child.Parents.Add(relation);
+    }
+
+    private static void AddMarriage(FamilyMember spouse1, FamilyMember spouse2) {
+        var marriage = new Marriage {
+            Spouse1 = spouse1,
+            Spouse2 = spouse2
+        };
+        spouse1.MarriageSpouse1s.Add(marriage);
+        spouse2.MarriageSpouse2s.Add(marriage);
     }
 
     private static void AssertRelationship(
