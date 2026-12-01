@@ -29,12 +29,15 @@ builder.Services.AddDbContext<FamilyTreeDbContext>(options =>
             npgsqlOptions.MapEnum<GenderEnum>("gender");
             npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
             npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
+            npgsqlOptions.MapEnum<TreeRole>("tree_role");
+            npgsqlOptions.MapEnum<InvitationStatus>("invitation_status");
         }));
 
 // Services
 builder.Services.AddScoped<FamilyRelationsDataLoader>();
 builder.Services.AddScoped<FamilyRelationsIdentifier>();
 builder.Services.AddScoped<FamilyGraphDataGenerator>();
+builder.Services.AddScoped<TreeAccessService>();
 builder.Services.AddSingleton<PasswordService>();
 builder.Services.AddScoped<TreeMembershipAuthorizationFilter>();
 
