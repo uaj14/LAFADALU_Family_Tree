@@ -1,7 +1,7 @@
 # LAFADALU Family Tree — Developer 1 Checklist (Updated)
 
-Updated 2026-11-29 based on the provided checklist, repository changes, the
-backend relationship API smoke test, and the latest relationship-engine edits.
+Updated 2026-11-30 based on the current repository, PostgreSQL-backed
+integration tests, database seed validation, and local setup documentation.
 
 `[x]` done · `[~]` partly done · `[ ]` not done · `†` inferred; please confirm
 
@@ -13,7 +13,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Define biological versus adoptive ancestry rules
 - [x] Define current versus former spouse rules
 - [x] Agree on graph-data contract with Developers 2 and 3 (`API_CONTRACT.md`, `frontend/CONTRACT.md`)
-- [ ] Identify remaining database integrity gaps (open: indirect cycles; gender enum mapping and upgrade have been addressed)
+- [x] Identify remaining database integrity gaps (new parent-child cycles and multiple direct relationship types are blocked by database rules; pre-existing cycles are reported but retained)
 
 ## Week 2 — Domain models & data access
 
@@ -58,8 +58,8 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Treat biological and adoptive relationships identically during relationship calculations
 - [x] Exclude former-spouse relationships
 - [x] Exclude half-sibling relationships
-- [ ] Prevent and test infinite traversal through cycles (guards exist: Visited flags, lineage cap 2000, deduped BFS in graph generator; no cycle tests; the existing exception test only checks Visited cleanup)
-- [~] Add comprehensive regression tests (about 63 test cases in the files provided; gaps in Phase 2 and 4)
+- [~] Prevent and test infinite traversal through cycles (API and PostgreSQL reject new parent-child cycles and integration tests cover rejection; defensive traversal of pre-existing cyclic data remains to be verified)
+- [~] Add comprehensive regression tests (95 .NET tests pass; additional kinship-label and edge-case coverage remains in Phases 2 and 4)
 - [ ] Optimize repeated relationship lookups
 
 ## Week 6 — Refinement & validation
@@ -70,7 +70,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Coordinate privacy filtering with Developer 3 (visibility filter in member and graph responses; unit test covers MemberOnly/AdminsEditors hiding)
 - [ ] Role-based and owner-based visibility (needs auth and tree-membership authorization)
 - [x] Fix identified integration defects (frontend/backend connection, auth adapter, database enum setup, and database connection configuration issues addressed)
-- [~] Complete regression tests for fixes (frontend suite passes 114 tests; a focused backend adoptive-path test passes; full relationship suite and new kinship labels need coverage)
+- [~] Complete regression tests for fixes (95 .NET tests passed in the latest full run; the frontend's 114-test suite passed in prior validation; expanded kinship-label coverage remains)
 - [x] Verify presentation distinguishes biological and adoptive relationships where appropriate (backend results carry `isAdoptive`; D3 node labels display the adoptive marker)
 
 ## Week 7 — Full integration
@@ -80,7 +80,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Test calculations against persisted data
 - [~] Test member and relationship updates (API editing tests cover tree CRUD and updates; frontend adapter tests cover requests; live create/delete verification remains incomplete)
 - [~] Resolve graph-data inconsistencies (stable relationship IDs and stale chart-layout handling fixed; remaining API/visualization validation is open)
-- [~] Run the full relationship-engine test suite (focused adoptive-path backend test passed; full suite not rerun for the latest relationship additions)
+- [x] Run the full relationship-engine test suite (95 .NET tests passed; the frontend's 114-test result is from its prior validation)
 - [x] Freeze unrelated new features during relationship verification
 
 ## Week 8 — Hardening & testing
@@ -88,7 +88,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [ ] Test large family trees and deep ancestry
 - [ ] Test missing parents within the existing two-parent traversal requirement
 - [ ] Test multiple marriages while recognizing that only one current spouse is supported by intended functionality
-- [~] Test disconnected branches and invalid cycles (disconnected members tested at graph level; cycles untested)
+- [~] Test disconnected branches and invalid cycles (disconnected members tested at graph level; API and database reject newly introduced parent-child cycles; traversal over pre-existing cyclic data still needs verification)
 - [ ] Measure graph-generation performance
 - [ ] Optimize relationship calculations and rendering
 - [ ] Fix algorithm and visualization defects
@@ -105,7 +105,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 
 ## Database integrity review
 
-- [ ] Prevent direct and indirect parent-child cycles (APIs block self-links only)
+- [x] Prevent new parent-child cycles (API DFS check and PostgreSQL recursive trigger; integration-tested; pre-existing cycles are retained and reported by the upgrade)
 - [x] Enforce same-tree marriage consistency
 - [x] Enforce same-tree parent-child consistency (composite FKs; API checks)
 - [x] Define current-spouse semantics (`date_divorced IS NULL`)
@@ -133,7 +133,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Verify database graph isolation
 - [x] Verify independent graph instances
 - [x] Verify divorced marriages are excluded
-- [x] Run integration tests successfully (update count)
+- [x] Run integration tests successfully (95 .NET tests passed in the latest full run)
 
 ### Phase 2 — Remaining relationship tests
 
@@ -163,14 +163,14 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 ### Phase 3 — Integration test quality
 
 - [x] Use actual PostgreSQL database
-- [x] Use existing application database configuration
+- [x] Use existing application database configuration (tests reuse its host/credentials but override the database to isolated `lafadalu_dev`)
 - [x] Use EF Core `AsNoTracking()`
 - [x] Verify family-tree isolation
 - [x] Verify independent graph instances
 - [x] Verify visited-state cleanup
 - [ ] Use rollback transactions for additional test data (ApiEditing tests use try/finally restore instead)
 - [ ] Ensure tests do not modify persistent baseline data (ApiEditing tests edit tree 1 data temporarily; a failed restore would leave it changed)
-- [x] Run complete integration suite successfully (update count)
+- [x] Run complete integration suite successfully (95 .NET tests passed in the latest full run)
 - [x] Verify relationship lineage values and labels for currently tested relationships
 - [ ] Remove or finish `CousinRelationshipTests.cs` (fully commented out; targets non-existent `IRelationshipService`; cases overlap with `FamilyRelationsIdentifierTests`)
 
@@ -182,7 +182,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [~] Confirm in-law suffix behavior
 - [ ] Verify undefined relationship handling (no tests for "Undefined" labels, lineage >= 2000)
 - [~] Verify biological/adoptive presentation distinction
-- [ ] Complete regression testing
+- [~] Complete regression testing (the current .NET suite passes; broader kinship and edge-case coverage is still open)
 - [ ] Document remaining algorithmic limitations
 
 ## New work
@@ -197,7 +197,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] Add "unspecified" to `HasPostgresEnum("gender")` in `FamilyTreeDbContext`
 - [ ] Make `FamilyRelationsIdentifier` handle Unspecified consistently (parent lookup still selects only Male/Female; gender-based labels fall through to the non-male branch)
 - [ ] Move `FamilyGraphNode` into the `LAFADALU.Services.FamilyGraph` namespace (currently global)
-- [ ] Controller-level tests: graph endpoint (404 for missing tree or starting person, empty tree), member/link/marriage create and delete, Conflict and NotFound paths
+- [~] Controller/API integration tests (tree CRUD, updates, relationship conflicts, and parent-cycle rejection are covered; graph error/empty cases and complete member/link/marriage create-delete coverage remain)
 
 ### Auth & security
 
@@ -216,7 +216,7 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [x] React frontend with mock API, .NET adapter and unit tests (`frontend/tests`)
 - [x] Use backend relationship calculations in the default .NET frontend mode (adapter calls the per-member and pairwise relationship endpoints; it no longer imports the mock relationship algorithm)
 - [x] Display the origin-relative backend label on each D3 member node (chart consumes relationship results and includes labels in node text/title and details)
-- [~] End-to-end check of the frontend against the real backend (login was reported working; relationship endpoints were smoke-tested against PostgreSQL; browser rendering plus live member CRUD still need verification)
+- [~] End-to-end check of the frontend against the real backend (login and relationship endpoints were verified; browser rendering and live member CRUD still need verification)
 
 ### Setup and diagnostics follow-up
 
@@ -231,10 +231,21 @@ backend relationship API smoke test, and the latest relationship-engine edits.
 - [~] Forward adoptive-path metadata through the C# traversal and API response (focused traversal test passes; live UI badge verification remains)
 - [~] Expose newly added relationship types in the backend API response (implementation is returned to the frontend; dedicated tests for the new labels remain)
 
+### Relationship integrity and repeatable test data
+
+- [x] Enforce one direct relationship type per member pair in PostgreSQL (parent-child and marriage triggers, with integration coverage)
+- [x] Reject parent-child links that create cycles in both the API and PostgreSQL (API and database rejection tests)
+- [x] Seed test user ID 1 with `test@test.ca`, a valid hash for `pass`, and ownership of tree 1
+- [x] Keep tree 1 fixture member IDs in the range 1–62
+- [x] Generate tree 2 repeatably with 124 members (62 each for Family1 and Family2) and 62 marriages
+- [x] Add exactly two cross-family biological parent links: Family1 `G4-15-F` and `G4-16-M-Spouse` are parents of Family2 `G5-2-F-Spouse`
+- [x] Validate tree 2's member, relationship, ownership, and cross-family-link counts in both the seed and `build-dev-db.ps1`
+
 ## Remaining verification notes
 
 - The frontend's default .NET adapter now gets relationship results from `FamilyRelationsIdentifier` via the backend; the frontend mock/demo adapter remains separate.
-- The relationship API was smoke-tested against persisted local data, but the latest expanded kinship labels still need focused regression tests and browser-level verification.
+- The relationship API was smoke-tested against persisted local data, and the full .NET suite last passed with 95 tests. The latest expanded kinship labels still need focused regression tests and browser-level verification.
 - A working login confirms that the frontend can reach the backend and that the configured database connection works for authentication. It does not by itself verify authorization boundaries or all family-tree/member flows.
 - The default checked-in connection string targets database `postgres`, but a .NET user secret or `ConnectionStrings__DefaultConnection` environment variable can override it. Keep the connection string and any `psql -d` target aligned.
 - The app does not create the PostgreSQL database or initialize the full schema automatically.
+- The isolated `lafadalu_dev` fixture is rebuilt by `build-dev-db.ps1`; its tree 2 seed preserves the two explicitly requested cross-family parent links and rejects any other cross-family relationships.
