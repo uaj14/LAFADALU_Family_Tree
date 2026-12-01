@@ -37,7 +37,6 @@ builder.Services.AddDbContext<FamilyTreeDbContext>(options =>
 builder.Services.AddScoped<FamilyRelationsDataLoader>();
 builder.Services.AddScoped<FamilyRelationsIdentifier>();
 builder.Services.AddScoped<FamilyGraphDataGenerator>();
-builder.Services.AddScoped<TreeAccessService>();
 builder.Services.AddSingleton<PasswordService>();
 builder.Services.AddScoped<TreeMembershipAuthorizationFilter>();
 

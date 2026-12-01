@@ -8,46 +8,47 @@ adapter and save data only in that browser.
 
 ### 1. Prepare PostgreSQL
 
-Use a PostgreSQL database that already exists and whose schema matches the
-application's EF Core model. The checked-in default connection string targets
-the database named `postgres`; user secrets or the
-`ConnectionStrings__DefaultConnection` environment variable may override it.
-Configure the connection string with .NET user secrets from the repository
-root, replacing the example values only if you are using a different database:
+Requires **PostgreSQL 17 or newer**. The database fixture is a PostgreSQL 17+
+dump (it sets `transaction_timeout`), so restoring it on an older server fails.
+
+The site uses the `lafadalu_dev` database. The checked-in default connection
+string in `appsettings.json` already targets it, without a password. The old
+`postgres` database is outdated; do not point the site at it. Set the full
+connection string, including your password, with .NET user secrets from the
+repository root:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=YOUR_LOCAL_PASSWORD" --project .\LafadaluFamilyTree.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=lafadalu_dev;Username=postgres;Password=YOUR_LOCAL_PASSWORD" --project .\LafadaluFamilyTree.csproj
 ```
 
-The connection string is intentionally kept out of source control. The
-application reads it from user secrets or the
-`ConnectionStrings__DefaultConnection` environment variable. This repository
-does not currently create databases or apply EF migrations automatically.
-Apply the current database upgrade scripts manually to the database named in
-the effective connection string. For example, from the repository root,
-replace `$databaseName` with the database from that connection string:
+The `ConnectionStrings__DefaultConnection` environment variable may be used
+instead. Keep the password out of source control.
+
+Create the database with the setup script (see
+[Create or reset the development database](#create-or-reset-the-development-database)
+below):
 
 ```powershell
-$databaseName = "postgres"
-psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261128_add_unspecified_gender.sql
-psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261130_enforce_single_direct_relationship.sql
-psql -h localhost -p 5432 -U postgres -d $databaseName -f .\Database\Upgrades\20261130_enforce_acyclic_parent_child.sql
+.\build-dev-db.ps1
 ```
 
-If you configure a different database name, make sure that database exists,
-has the current application schema, and use that same name in both the
-connection string and the `psql -d` argument. A database named `lafadalu` is
-not created automatically; do not use that name unless you have created and
-initialized it yourself. The first upgrade adds the `unspecified` label to the
-`gender` enum, which is needed when creating a person without selecting male
-or female. The second enforces that a member pair can have only one direct
-relationship. It refuses to install if existing data already violates the
-rule; resolve any reported conflicts before retrying. The third upgrade
-prevents parent-child links from creating cycles. It reports but retains
+The script creates `lafadalu_dev`, loads the schema and test data, and applies
+every script in `Database\Upgrades` in date order. When a new upgrade script is
+added, apply it to an existing database without resetting it:
+
+```powershell
+psql -h localhost -p 5432 -U postgres -d lafadalu_dev -f .\Database\Upgrades\<new_upgrade>.sql
+```
+
+The current upgrades are safe to run more than once. The first adds the
+`unspecified` label to the `gender` enum, which is needed when creating a person
+without selecting male or female. The second enforces that a member pair can
+have only one direct relationship. It refuses to install if existing data
+already violates the rule; resolve any reported conflicts before retrying. The
+third prevents parent-child links from creating cycles. It reports but retains
 pre-existing cycles, so resolve any reported cycles separately if the database
-must be fully acyclic. SQL files in
-`LegacySchemas` are obsolete and should not be used to initialize the current
-database.
+must be fully acyclic. SQL files in `LegacySchemas` are obsolete and should not
+be used to initialize the current database.
 
 ### 2. Start the ASP.NET backend
 
@@ -101,9 +102,10 @@ are not written to PostgreSQL.
 
 For frontend checks, run `npm run check` from `frontend`. For .NET tests, run
 `dotnet test .\LAFADALU.Tests\LAFADALU.Tests.csproj` from the repository root.
-Some integration tests require the configured PostgreSQL database.
+Integration tests use the `lafadalu_dev` database. They create and then remove
+temporary records, and some temporarily change and restore existing ones.
 
-### Reset the isolated relationship-test database
+### Create or reset the development database
 
 The integration-test fixture
 `LAFADALU.Tests\Fixtures\synthetic_family_backup.sql` contains the schema and
@@ -113,12 +115,10 @@ complete copies of tree 1, with surnames `Family1` and `Family2`. Tree 2
 contains 124 members, 122 parent-child links, and 62 marriages. In addition,
 `G5-2-F-Spouse Family2` is a biological child of
 `G4-15-F Family1` and `G4-16-M-Spouse Family1`; no other cross-family links
-are present. The database is rebuilt separately from the application database
-and does not change `postgres` or any other database.
+are present.
 The seeded account is user ID 1 (`test@test.ca`, password `pass`); its password
 is stored using the application's ASP.NET Identity password-hashing format.
-This intentionally weak password is for the isolated development/test database
-only.
+This intentionally weak password is for local development only.
 
 From the repository root, create or reset the dedicated `lafadalu_dev` database:
 
@@ -133,15 +133,22 @@ If `lafadalu_dev` already exists, reset that development database explicitly:
 ```
 
 The script prompts for the PostgreSQL password, restores the schema and fixture,
-including the relationship database triggers, seeds both trees, and verifies
-their members and relationships. User 1 owns both trees and has the seeded
-test account email and hashed password.
-`-Reset` drops **only** `lafadalu_dev`; do not change the script's fixed
-database target. The script does not change application settings. Database
-integration tests take the host and credentials from the configured
-`ConnectionStrings:DefaultConnection` but override its database name to
-`lafadalu_dev`, so they do not run against the site's configured database.
-After restoring the test database, run the .NET test command above.
+applies every upgrade script in `Database\Upgrades`, seeds both trees, and
+verifies their members, relationships, and database triggers. User 1 owns both
+trees and has the seeded test account email and hashed password.
+
+> **Warning:** `lafadalu_dev` is also the site's database. `-Reset` deletes it
+> and everything in it, including trees, people, and accounts you created
+> through the site, and replaces it with the test data. Back it up first if you
+> need to keep that data, for example
+> `pg_dump -h localhost -U postgres -d lafadalu_dev -f lafadalu_dev_backup.sql`.
+
+`-Reset` drops only `lafadalu_dev`; do not change the script's fixed database
+target. The script does not change application settings. Database integration
+tests take the host and credentials from the configured
+`ConnectionStrings:DefaultConnection` and always use the `lafadalu_dev`
+database. After creating or resetting the database, run the .NET test command
+above.
 
 ## Backend and frontend scope
 
