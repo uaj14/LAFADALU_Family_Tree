@@ -40,7 +40,7 @@ Member request fields are `firstName`, `lastName`, `gender`, optional
 from the route. `PUT` replaces these editable member fields; omitted optional
 values are cleared.
 Gender values are `"Male"`, `"Female"`, and `"Unspecified"`. Existing
-databases must apply `Migrations/20261127_AddUnspecifiedGender.sql` before
+databases must apply `Database/Upgrades/20261128_add_unspecified_gender.sql` before
 creating members with `"Unspecified"`.
 
 ## Graph
