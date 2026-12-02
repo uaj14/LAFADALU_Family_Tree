@@ -442,7 +442,7 @@ public sealed class ApiEditingIntegrationTests {
                     },
                     CancellationToken.None);
                 var member = Assert.IsType<TreeMemberResponse>(
-                    Assert.IsType<CreatedAtActionResult>(result.Result).Value);
+                    Assert.IsType<CreatedAtActionResult>(result).Value);
                 createdMemberIds.Add(member.Id);
                 return await context.FamilyMembers.SingleAsync(row => row.Id == member.Id);
             }
@@ -451,7 +451,7 @@ public sealed class ApiEditingIntegrationTests {
             var child = await CreateMemberAsync($"ApiChild{Guid.NewGuid():N}", GenderEnum.Female);
             var spouse = await CreateMemberAsync($"ApiSpouse{Guid.NewGuid():N}", GenderEnum.Unspecified);
             Assert.IsType<OkObjectResult>(
-                (await controller.GetMember(TestTreeId, parent.Id, CancellationToken.None)).Result);
+                await controller.GetMember(TestTreeId, parent.Id, CancellationToken.None));
             var updatedMember = await controller.UpdateMember(
                 TestTreeId,
                 parent.Id,
@@ -464,16 +464,16 @@ public sealed class ApiEditingIntegrationTests {
             Assert.Equal(
                 "ApiParentUpdated",
                 Assert.IsType<TreeMemberResponse>(
-                    Assert.IsType<OkObjectResult>(updatedMember.Result).Value).FirstName);
+                    Assert.IsType<OkObjectResult>(updatedMember).Value).FirstName);
 
             var parentLink = await controller.CreateParentLink(
                 TestTreeId,
                 new CreateParentLinkRequest(parent.Id, child.Id, ParentChildType.Biological),
                 CancellationToken.None);
-            Assert.IsType<CreatedResult>(parentLink.Result);
+            Assert.IsType<CreatedResult>(parentLink);
             Assert.Contains(
                 Assert.IsType<OkObjectResult>(
-                    (await controller.GetParentLinks(TestTreeId, CancellationToken.None)).Result).Value
+                    await controller.GetParentLinks(TestTreeId, CancellationToken.None)).Value
                     as IReadOnlyList<ParentLinkResponse> ?? [],
                 link => link.ParentId == parent.Id && link.ChildId == child.Id);
 
@@ -486,13 +486,13 @@ public sealed class ApiEditingIntegrationTests {
             Assert.Equal(
                 ParentChildType.Adoptive,
                 Assert.IsType<ParentLinkResponse>(
-                    Assert.IsType<OkObjectResult>(updatedLink.Result).Value).Type);
+                    Assert.IsType<OkObjectResult>(updatedLink).Value).Type);
 
             var marriage = await controller.CreateMarriage(
                 TestTreeId,
                 new CreateMarriageRequest(child.Id, spouse.Id, null, null),
                 CancellationToken.None);
-            Assert.IsType<CreatedResult>(marriage.Result);
+            Assert.IsType<CreatedResult>(marriage);
             var marriedOn = new DateOnly(2020, 1, 2);
             var divorcedOn = new DateOnly(2024, 3, 4);
             var updatedMarriage = await controller.UpdateMarriage(
@@ -502,12 +502,12 @@ public sealed class ApiEditingIntegrationTests {
                 new UpdateMarriageRequest(marriedOn, divorcedOn),
                 CancellationToken.None);
             var updatedMarriageResponse = Assert.IsType<MarriageResponse>(
-                Assert.IsType<OkObjectResult>(updatedMarriage.Result).Value);
+                Assert.IsType<OkObjectResult>(updatedMarriage).Value);
             Assert.Equal(marriedOn, updatedMarriageResponse.DateMarried);
             Assert.Equal(divorcedOn, updatedMarriageResponse.DateDivorced);
             Assert.Contains(
                 Assert.IsType<OkObjectResult>(
-                    (await controller.GetMarriages(TestTreeId, CancellationToken.None)).Result).Value
+                    await controller.GetMarriages(TestTreeId, CancellationToken.None)).Value
                     as IReadOnlyList<MarriageResponse> ?? [],
                 value => value.Spouse1Id == child.Id && value.Spouse2Id == spouse.Id);
 
