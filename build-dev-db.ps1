@@ -12,12 +12,19 @@ Set-Location $PSScriptRoot
 $Database = "lafadalu_dev"
 $Fixture = Join-Path $PSScriptRoot "LAFADALU.Tests\Fixtures\synthetic_family_backup.sql"
 $Seed = Join-Path $PSScriptRoot "Database\Seed\family_tree_2_family1_family2.sql"
+$UpgradeDir = Join-Path $PSScriptRoot "Database\Upgrades"
 
 if (-not (Test-Path $Fixture)) {
     throw "Missing test database fixture: $Fixture"
 }
 if (-not (Test-Path $Seed)) {
     throw "Missing family-tree-2 seed script: $Seed"
+}
+
+# Upgrade scripts are named YYYYMMDD_description.sql, so sorting by name applies them in date order.
+$Upgrades = @(Get-ChildItem -Path $UpgradeDir -Filter "*.sql" -File | Sort-Object Name)
+if ($Upgrades.Count -eq 0) {
+    throw "No database upgrade scripts found in $UpgradeDir"
 }
 
 $psql = "C:\Program Files\PostgreSQL\18\bin\psql.exe"
@@ -71,6 +78,11 @@ try {
 
     Write-Host "Loading the schema and tree-1 fixture..."
     Invoke-Psql $Database @("-f", $Fixture)
+    # The fixture may already include some upgrades; each upgrade script is safe to re-run.
+    foreach ($upgrade in $Upgrades) {
+        Write-Host "Applying upgrade $($upgrade.Name)..."
+        Invoke-Psql $Database @("-f", $upgrade.FullName)
+    }
     Write-Host "Seeding two disconnected copies in family tree 2..."
     Invoke-Psql $Database @("-f", $Seed)
 

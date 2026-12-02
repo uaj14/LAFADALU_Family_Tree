@@ -31,7 +31,7 @@ public sealed class ApiEditingIntegrationTests {
             .OrderBy(user => user.Id)
             .Select(user => user.Id)
             .FirstAsync();
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
         controller.ControllerContext = new ControllerContext {
             HttpContext = new DefaultHttpContext {
                 User = new ClaimsPrincipal(new ClaimsIdentity(
@@ -59,7 +59,7 @@ public sealed class ApiEditingIntegrationTests {
             var readResult = await controller.GetTree(
                 created.Id,
                 CancellationToken.None);
-            Assert.Equal(created, Assert.IsType<OkObjectResult>(readResult.Result).Value);
+            Assert.Equal(created, Assert.IsType<OkObjectResult>(readResult).Value);
 
             var updateResult = await controller.UpdateTree(
                 created.Id,
@@ -69,7 +69,7 @@ public sealed class ApiEditingIntegrationTests {
                 },
                 CancellationToken.None);
             var updated = Assert.IsType<TreeResponse>(
-                Assert.IsType<OkObjectResult>(updateResult.Result).Value);
+                Assert.IsType<OkObjectResult>(updateResult).Value);
             Assert.Equal("Updated API tree CRUD integration test", updated.Name);
 
             var listResult = await controller.GetTrees(CancellationToken.None);
@@ -128,7 +128,7 @@ public sealed class ApiEditingIntegrationTests {
             routeData.Values["action"] = action;
             routeData.Values["treeId"] = TestTreeId.ToString();
             var actionContext = new ActionContext(httpContext, routeData, new ActionDescriptor());
-            var controller = new TreeDataController(context);
+            var controller = CreateController(context);
             var filters = new List<IFilterMetadata>();
             var executingContext = new ActionExecutingContext(
                 actionContext,
@@ -714,7 +714,7 @@ public sealed class ApiEditingIntegrationTests {
         var tree = await context.FamilyTrees.SingleAsync(t => t.Id == TestTreeId);
         var originalName = tree.Name;
         var originalDescription = tree.Description;
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
         var editedName = $"{originalName} [edit integration test]";
         const string editedDescription = "Temporary API edit test value";
 
@@ -728,7 +728,7 @@ public sealed class ApiEditingIntegrationTests {
                 CancellationToken.None);
 
             var response = Assert.IsType<TreeResponse>(
-                Assert.IsType<OkObjectResult>(result.Result).Value);
+                Assert.IsType<OkObjectResult>(result).Value);
             Assert.Equal(editedName, response.Name);
             Assert.Equal(editedDescription, response.Description);
         }
@@ -741,7 +741,7 @@ public sealed class ApiEditingIntegrationTests {
                 },
                 CancellationToken.None);
 
-            Assert.IsType<OkObjectResult>(restored.Result);
+            Assert.IsType<OkObjectResult>(restored);
         }
     }
 
@@ -764,7 +764,7 @@ public sealed class ApiEditingIntegrationTests {
             Biography = member.Biography
         };
         var edited = original with { FirstName = $"{original.FirstName} [edit]" };
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         try {
             var result = await controller.UpdateMember(
@@ -774,7 +774,7 @@ public sealed class ApiEditingIntegrationTests {
                 CancellationToken.None);
 
             var response = Assert.IsType<TreeMemberResponse>(
-                Assert.IsType<OkObjectResult>(result.Result).Value);
+                Assert.IsType<OkObjectResult>(result).Value);
             Assert.Equal(edited.FirstName, response.FirstName);
         }
         finally {
@@ -784,7 +784,7 @@ public sealed class ApiEditingIntegrationTests {
                 original,
                 CancellationToken.None);
 
-            Assert.IsType<OkObjectResult>(restored.Result);
+            Assert.IsType<OkObjectResult>(restored);
         }
     }
 
@@ -802,7 +802,7 @@ public sealed class ApiEditingIntegrationTests {
         var editedType = originalType == ParentChildType.Biological
             ? ParentChildType.Adoptive
             : ParentChildType.Biological;
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         try {
             var result = await controller.UpdateParentLink(
@@ -813,7 +813,7 @@ public sealed class ApiEditingIntegrationTests {
                 CancellationToken.None);
 
             var response = Assert.IsType<ParentLinkResponse>(
-                Assert.IsType<OkObjectResult>(result.Result).Value);
+                Assert.IsType<OkObjectResult>(result).Value);
             Assert.Equal(editedType, response.Type);
         }
         finally {
@@ -824,7 +824,7 @@ public sealed class ApiEditingIntegrationTests {
                 new UpdateParentLinkRequest(originalType),
                 CancellationToken.None);
 
-            Assert.IsType<OkObjectResult>(restored.Result);
+            Assert.IsType<OkObjectResult>(restored);
         }
     }
 
@@ -844,7 +844,7 @@ public sealed class ApiEditingIntegrationTests {
         var edited = new UpdateMarriageRequest(
             new DateOnly(1900, 1, 1),
             new DateOnly(1901, 1, 1));
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         try {
             var result = await controller.UpdateMarriage(
@@ -855,7 +855,7 @@ public sealed class ApiEditingIntegrationTests {
                 CancellationToken.None);
 
             var response = Assert.IsType<MarriageResponse>(
-                Assert.IsType<OkObjectResult>(result.Result).Value);
+                Assert.IsType<OkObjectResult>(result).Value);
             Assert.Equal(edited.DateMarried, response.DateMarried);
             Assert.Equal(edited.DateDivorced, response.DateDivorced);
         }
@@ -867,7 +867,7 @@ public sealed class ApiEditingIntegrationTests {
                 original,
                 CancellationToken.None);
 
-            Assert.IsType<OkObjectResult>(restored.Result);
+            Assert.IsType<OkObjectResult>(restored);
         }
     }
 
@@ -879,7 +879,7 @@ public sealed class ApiEditingIntegrationTests {
             .OrderBy(candidate => candidate.Spouse1Id)
             .ThenBy(candidate => candidate.Spouse2Id)
             .FirstAsync();
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         var forward = await controller.CreateParentLink(
             TestTreeId,
@@ -896,8 +896,8 @@ public sealed class ApiEditingIntegrationTests {
                 ParentChildType.Biological),
             CancellationToken.None);
 
-        Assert.IsType<ConflictObjectResult>(forward.Result);
-        Assert.IsType<ConflictObjectResult>(reverse.Result);
+        Assert.IsType<ConflictObjectResult>(forward);
+        Assert.IsType<ConflictObjectResult>(reverse);
     }
 
     [Fact]
@@ -908,7 +908,7 @@ public sealed class ApiEditingIntegrationTests {
             .OrderBy(candidate => candidate.ParentId)
             .ThenBy(candidate => candidate.ChildId)
             .FirstAsync();
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         var forward = await controller.CreateMarriage(
             TestTreeId,
@@ -927,8 +927,8 @@ public sealed class ApiEditingIntegrationTests {
                 null),
             CancellationToken.None);
 
-        Assert.IsType<ConflictObjectResult>(forward.Result);
-        Assert.IsType<ConflictObjectResult>(reverse.Result);
+        Assert.IsType<ConflictObjectResult>(forward);
+        Assert.IsType<ConflictObjectResult>(reverse);
     }
 
     [Fact]
@@ -939,7 +939,7 @@ public sealed class ApiEditingIntegrationTests {
             .OrderBy(candidate => candidate.ParentId)
             .ThenBy(candidate => candidate.ChildId)
             .FirstAsync();
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         var result = await controller.CreateParentLink(
             TestTreeId,
@@ -949,7 +949,7 @@ public sealed class ApiEditingIntegrationTests {
                 ParentChildType.Biological),
             CancellationToken.None);
 
-        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.IsType<ConflictObjectResult>(result);
     }
 
     [Fact]
@@ -1007,7 +1007,7 @@ public sealed class ApiEditingIntegrationTests {
     public async Task CreateParentLink_RejectsLinkThatWouldCreateCycle() {
         await using var context = await CreateDbContextAsync();
         var memberIds = await CreateParentChildChainAsync(context);
-        var controller = new TreeDataController(context);
+        var controller = CreateController(context);
 
         try {
             var result = await controller.CreateParentLink(
@@ -1018,7 +1018,7 @@ public sealed class ApiEditingIntegrationTests {
                     ParentChildType.Biological),
                 CancellationToken.None);
 
-            var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+            var conflict = Assert.IsType<ConflictObjectResult>(result);
             Assert.Equal(
                 "This parent-child link would create a cycle in the family tree.",
                 conflict.Value);
@@ -1123,6 +1123,18 @@ public sealed class ApiEditingIntegrationTests {
         await context.SaveChangesAsync();
     }
 
+    // Seeded user 1 is the admin of test tree 1 (see README).
+    private static TreeDataController CreateController(FamilyTreeDbContext context, long userId = 1) =>
+        new(context) {
+            ControllerContext = new ControllerContext {
+                HttpContext = new DefaultHttpContext {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                        "test"))
+                }
+            }
+        };
+
     private static async Task<FamilyTreeDbContext> CreateDbContextAsync() {
         var applicationDirectory = FindApplicationDirectory();
         var configuration = TestDatabaseConfiguration.Build(applicationDirectory);
@@ -1138,6 +1150,8 @@ public sealed class ApiEditingIntegrationTests {
                     npgsqlOptions.MapEnum<GenderEnum>("gender");
                     npgsqlOptions.MapEnum<ParentChildType>("parent_child_type");
                     npgsqlOptions.MapEnum<MemberVisibility>("member_visibility");
+                    npgsqlOptions.MapEnum<TreeRole>("tree_role");
+                    npgsqlOptions.MapEnum<InvitationStatus>("invitation_status");
                 })
             .Options;
 

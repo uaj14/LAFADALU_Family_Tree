@@ -30,7 +30,7 @@ namespace LafadaluFamilyTree.Controllers {
                 return Unauthorized();
 
             return await _context.FamilyTrees
-                .Where(tree => tree.Users.Any(user => user.Id == userId.Value))
+                .Where(tree => _context.UserFamilyTrees.Any(m => m.TreeId == tree.Id && m.UserId == userId.Value))
                 .ToListAsync(cancellationToken);
         }
 
