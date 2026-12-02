@@ -1,14 +1,17 @@
-// Single import point for pages. Both adapters share authentication-expiry behavior.
+// Single import point for pages. All adapters share authentication-expiry behavior.
 import { mockApi } from './mock'
 import { httpApi, tokenStore } from './http'
 import { dotnetApi } from './dotnet'
 import { createApiClient } from './session'
 import { publishSessionChange } from './sessionSync'
 
-// VITE_BACKEND=dotnet reads the feature-tree ASP.NET tables directly (read-only).
-export const USE_DOTNET = import.meta.env.VITE_BACKEND === 'dotnet'
-export const USE_MOCK = !USE_DOTNET && import.meta.env.VITE_USE_MOCK !== 'false'
-const adapter = USE_DOTNET ? dotnetApi : USE_MOCK ? mockApi : httpApi
+const backend = import.meta.env.VITE_BACKEND || 'dotnet'
+if (!['dotnet', 'http', 'mock'].includes(backend)) {
+  throw new Error(`Unknown VITE_BACKEND value "${backend}". Expected "dotnet", "http", or "mock".`)
+}
+export const USE_MOCK = backend === 'mock'
+export const USE_DOTNET = backend === 'dotnet'
+const adapter = USE_MOCK ? mockApi : USE_DOTNET ? dotnetApi : httpApi
 const client = createApiClient(adapter, () => tokenStore.set(null), publishSessionChange)
 export const api = client.api
 export const subscribeSessionExpired = client.subscribeSessionExpired

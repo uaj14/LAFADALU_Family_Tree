@@ -2,7 +2,7 @@
 // It follows the same rules as the checklist: current spouses only, full siblings only,
 // biological and adoptive links are traversed identically (but flagged), gendered labels.
 // The real labels/lineage codes come from the backend — this file is deleted from the
-// picture once VITE_USE_MOCK=false.
+// picture once VITE_BACKEND=dotnet.
 
 export function buildIndex(members, parentLinks, marriages) {
   const byId = new Map(members.filter((p) => p && p.id != null).map((p) => [p.id, p]))

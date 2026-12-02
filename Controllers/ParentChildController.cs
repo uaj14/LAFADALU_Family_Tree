@@ -1,5 +1,7 @@
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +9,8 @@ namespace LafadaluFamilyTree.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 public sealed class ParentChildController : ControllerBase
 {
     private readonly FamilyTreeDbContext _context;
@@ -92,12 +96,24 @@ public sealed class ParentChildController : ControllerBase
         if (request.ParentId == request.ChildId || activeMemberCount != 2)
             return NotFound("Both members must be active members of the specified tree.");
 
-        if (await _context.ParentChildren.AnyAsync(link =>
-                link.ParentId == request.ParentId &&
-                link.ChildId == request.ChildId,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                request.FamilyTreeId,
+                request.ParentId,
+                request.ChildId,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
+
+        if (await ParentChildCycleRules.WouldCreateCycleAsync(
+                _context,
+                request.FamilyTreeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
+        {
+            return Conflict(ParentChildCycleRules.CycleMessage);
         }
 
         var linkToCreate = new ParentChild
@@ -108,7 +124,18 @@ public sealed class ParentChildController : ControllerBase
             Type = request.Type
         };
         _context.ParentChildren.Add(linkToCreate);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsParentChildConflict(exception))
+        {
+            return Conflict(
+                ParentChildCycleRules.IsCycleViolation(exception)
+                    ? ParentChildCycleRules.CycleMessage
+                    : DirectRelationshipRules.ConflictMessage);
+        }
 
         return CreatedAtAction(
             nameof(GetParentChild),

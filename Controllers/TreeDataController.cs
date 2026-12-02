@@ -1,9 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
-using System.Security.Claims;
 using LAFADALU.Services;
 using LafadaluFamilyTree.Data;
 using LafadaluFamilyTree.Models;
+using LafadaluFamilyTree.Security;
 using LAFADALU.Services.FamilyGraph;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -51,12 +50,8 @@ public sealed record TreeMemberResponse(
 /// <summary>Family tree details returned by the tree-scoped API.</summary>
 public sealed record TreeResponse(long Id, string Name, string? Description);
 
-/// <summary>
-/// Fields used to create a family tree. The creator is the signed-in user, never a value
-/// sent by the client, so a request cannot create a tree on someone else's behalf.
-/// </summary>
-public sealed record CreateTreeRequest
-{
+/// <summary>Fields used to create a family tree.</summary>
+public sealed record CreateTreeRequest {
     [Required, MaxLength(200)]
     public required string Name { get; init; }
 
@@ -149,8 +144,8 @@ public sealed record UpdateMarriageRequest(
     DateOnly? DateDivorced);
 
 /// <summary>
-/// Every route needs a signed-in user. Each action then asks TreeAccessService what role
-/// the user has in this tree, before reading or changing anything.
+/// Every route needs a signed-in user. TreeMembershipAuthorizationFilter checks the user's role
+/// in this tree before any action runs, so the actions themselves do not repeat the check.
 ///
 /// Rules (see frontend/CONTRACT.md, Permissions):
 ///   non-member           -> 404 (does not reveal that the tree exists)
@@ -160,35 +155,33 @@ public sealed record UpdateMarriageRequest(
 /// </summary>
 [ApiController]
 [Authorize]
+[ServiceFilter(typeof(TreeMembershipAuthorizationFilter))]
 [Route("api/trees/{treeId:long}")]
 public sealed class TreeDataController : ControllerBase
 {
     private readonly FamilyTreeDbContext _context;
-    private readonly TreeAccessService _access;
-
-    public TreeDataController(FamilyTreeDbContext context, TreeAccessService access)
+    public TreeDataController(FamilyTreeDbContext context)
     {
         _context = context;
-        _access = access;
     }
 
     // Lists only the trees the signed-in user belongs to.
     [HttpGet("/api/trees")]
     [ProducesResponseType(typeof(IReadOnlyList<TreeResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetTrees(CancellationToken cancellationToken)
-    {
-        var userId = CurrentUserId;
+    public async Task<ActionResult<IReadOnlyList<TreeResponse>>> GetTrees(
+        CancellationToken cancellationToken) {
+        var userId = TreeMembership.GetUserId(User);
         if (userId is null)
             return Unauthorized();
 
-        var trees = await _context.UserFamilyTrees
+        var trees = await _context.FamilyTrees
             .AsNoTracking()
-            .Where(membership => membership.UserId == userId.Value)
-            .OrderBy(membership => membership.TreeId)
-            .Select(membership => new TreeResponse(
-                membership.Tree.Id,
-                membership.Tree.Name,
-                membership.Tree.Description))
+            .Where(tree => _context.UserFamilyTrees.Any(m => m.TreeId == tree.Id && m.UserId == userId.Value))
+            .OrderBy(tree => tree.Id)
+            .Select(tree => new TreeResponse(
+                tree.Id,
+                tree.Name,
+                tree.Description))
             .ToListAsync(cancellationToken);
 
         return Ok(trees);
@@ -197,48 +190,28 @@ public sealed class TreeDataController : ControllerBase
     // Creates a private tree and makes the signed-in user its admin, in one transaction.
     [HttpPost("/api/trees")]
     [ProducesResponseType(typeof(TreeResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> CreateTree(
-        [FromBody] CreateTreeRequest request,
-        CancellationToken cancellationToken)
-    {
-        var userId = CurrentUserId;
-        if (userId is null)
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TreeResponse>> CreateTree(
+        CreateTreeRequest request,
+        CancellationToken cancellationToken) {
+        var userId = TreeMembership.GetUserId(User);
+        if (userId is null ||
+            !await _context.Users.AnyAsync(user => user.Id == userId.Value, cancellationToken))
             return Unauthorized();
-
-        var creator = await _context.Users.SingleOrDefaultAsync(
-            user => user.Id == userId.Value,
-            cancellationToken);
-        if (creator is null)
-            return Unauthorized();
-
-        if (creator.EmailVerifiedAt is null)
-            return StatusCode(StatusCodes.Status403Forbidden, new
-            {
-                error = "email_not_verified",
-                message = "Verify your email before creating a tree."
-            });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-
-        var tree = new FamilyTree
-        {
-            CreatedBy = creator.Id,
-            CreatedAt = DateTime.UtcNow,
+        var tree = new FamilyTree {
+            CreatedBy = userId.Value,
             Name = request.Name,
             Description = request.Description
         };
         _context.FamilyTrees.Add(tree);
         await _context.SaveChangesAsync(cancellationToken);
-
-        _context.UserFamilyTrees.Add(new UserFamilyTree
-        {
-            UserId = creator.Id,
-            TreeId = tree.Id,
-            Role = TreeRole.Admin
-        });
-        await _context.SaveChangesAsync(cancellationToken);
-
+        await TreeMembership.AddAdminAsync(
+            _context,
+            userId.Value,
+            tree.Id,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return Created(
@@ -251,10 +224,6 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetTree(long treeId, CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Viewer, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var tree = await _context.FamilyTrees
             .AsNoTracking()
             .Where(candidate => candidate.Id == treeId)
@@ -278,10 +247,6 @@ public sealed class TreeDataController : ControllerBase
         UpdateTreeRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Admin, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var tree = await _context.FamilyTrees.SingleOrDefaultAsync(
             candidate => candidate.Id == treeId,
             cancellationToken);
@@ -301,10 +266,6 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteTree(long treeId, CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Admin, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var tree = await _context.FamilyTrees.SingleOrDefaultAsync(
             candidate => candidate.Id == treeId,
             cancellationToken);
@@ -343,10 +304,6 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<TreeMemberResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMembers(long treeId, CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Viewer, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var members = await _context.FamilyMembers
             .AsNoTracking()
             .Where(member => member.FamilyTreeId == treeId && !member.IsArchived)
@@ -361,10 +318,6 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetMember(long treeId, long memberId, CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Viewer, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var member = await _context.FamilyMembers
             .AsNoTracking()
             .Where(candidate =>
@@ -387,10 +340,6 @@ public sealed class TreeDataController : ControllerBase
         CreateTreeMemberRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var member = new FamilyMember
         {
             FamilyTreeId = treeId,
@@ -421,10 +370,6 @@ public sealed class TreeDataController : ControllerBase
         UpdateTreeMemberRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var member = await _context.FamilyMembers.SingleOrDefaultAsync(
             candidate =>
                 candidate.Id == memberId &&
@@ -455,10 +400,6 @@ public sealed class TreeDataController : ControllerBase
         long memberId,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         // Archived members are excluded here too, matching the other member endpoints.
         var member = await _context.FamilyMembers.SingleOrDefaultAsync(
             candidate =>
@@ -493,10 +434,6 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<ParentLinkResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetParentLinks(long treeId, CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Viewer, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var links = await _context.ParentChildren
             .AsNoTracking()
             .Where(link =>
@@ -523,23 +460,30 @@ public sealed class TreeDataController : ControllerBase
         CreateParentLinkRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         if (request.ParentId == request.ChildId ||
             !await HasActiveMembersAsync(treeId, request.ParentId, request.ChildId, cancellationToken))
         {
             return NotFound();
         }
 
-        if (await _context.ParentChildren.AnyAsync(link =>
-                link.FamilyTreeId == treeId &&
-                link.ParentId == request.ParentId &&
-                link.ChildId == request.ChildId,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                treeId,
+                request.ParentId,
+                request.ChildId,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
+
+        if (await ParentChildCycleRules.WouldCreateCycleAsync(
+                _context,
+                treeId,
+                request.ParentId,
+                request.ChildId,
+                cancellationToken))
+        {
+            return Conflict(ParentChildCycleRules.CycleMessage);
         }
 
         var link = new ParentChild
@@ -551,7 +495,18 @@ public sealed class TreeDataController : ControllerBase
         };
 
         _context.ParentChildren.Add(link);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsParentChildConflict(exception))
+        {
+            return Conflict(
+                ParentChildCycleRules.IsCycleViolation(exception)
+                    ? ParentChildCycleRules.CycleMessage
+                    : DirectRelationshipRules.ConflictMessage);
+        }
 
         return Created(
             $"/api/trees/{treeId}/parent-links",
@@ -568,10 +523,6 @@ public sealed class TreeDataController : ControllerBase
         UpdateParentLinkRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var link = await _context.ParentChildren.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
@@ -599,10 +550,6 @@ public sealed class TreeDataController : ControllerBase
         long childId,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var link = await _context.ParentChildren.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
@@ -622,10 +569,6 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<MarriageResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMarriages(long treeId, CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Viewer, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var marriages = await _context.Marriages
             .AsNoTracking()
             .Where(marriage =>
@@ -653,23 +596,20 @@ public sealed class TreeDataController : ControllerBase
         CreateMarriageRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         if (request.Spouse1Id == request.Spouse2Id ||
             !await HasActiveMembersAsync(treeId, request.Spouse1Id, request.Spouse2Id, cancellationToken))
         {
             return NotFound();
         }
 
-        if (await _context.Marriages.AnyAsync(marriage =>
-                marriage.FamilyTreeId == treeId &&
-                marriage.Spouse1Id == request.Spouse1Id &&
-                marriage.Spouse2Id == request.Spouse2Id,
+        if (await DirectRelationshipRules.HasRelationshipAsync(
+                _context,
+                treeId,
+                request.Spouse1Id,
+                request.Spouse2Id,
                 cancellationToken))
         {
-            return Conflict();
+            return Conflict(DirectRelationshipRules.ConflictMessage);
         }
 
         var marriage = new Marriage
@@ -682,7 +622,15 @@ public sealed class TreeDataController : ControllerBase
         };
 
         _context.Marriages.Add(marriage);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DirectRelationshipRules.IsRelationshipConflict(exception))
+        {
+            return Conflict(DirectRelationshipRules.ConflictMessage);
+        }
 
         return Created(
             $"/api/trees/{treeId}/marriages",
@@ -703,10 +651,6 @@ public sealed class TreeDataController : ControllerBase
         UpdateMarriageRequest request,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var marriage = await _context.Marriages.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
@@ -739,10 +683,6 @@ public sealed class TreeDataController : ControllerBase
         long spouse2Id,
         CancellationToken cancellationToken)
     {
-        var denied = await RequireAsync(treeId, TreeRole.Editor, cancellationToken);
-        if (denied is not null)
-            return denied;
-
         var marriage = await _context.Marriages.SingleOrDefaultAsync(
             candidate =>
                 candidate.FamilyTreeId == treeId &&
@@ -756,44 +696,6 @@ public sealed class TreeDataController : ControllerBase
         _context.Marriages.Remove(marriage);
         await _context.SaveChangesAsync(cancellationToken);
         return NoContent();
-    }
-
-    // The signed-in user's id, from the session cookie. Null if the claim is missing or malformed.
-    private long? CurrentUserId =>
-        long.TryParse(
-            User.FindFirstValue(ClaimTypes.NameIdentifier),
-            NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out var userId)
-            ? userId
-            : null;
-
-    // Returns null when the request may continue. Otherwise returns the response to send.
-    //   not signed in          -> 401
-    //   not a member           -> 404 (the tree's existence is not revealed)
-    //   member, too few rights -> 403
-    private async Task<IActionResult?> RequireAsync(
-        long treeId,
-        TreeRole minimum,
-        CancellationToken cancellationToken)
-    {
-        var userId = CurrentUserId;
-        if (userId is null)
-            return Unauthorized();
-
-        var role = await _access.GetRoleAsync(userId.Value, treeId, cancellationToken);
-
-        if (role is null)
-            return NotFound();
-
-        if (!TreeAccessService.Allows(role, minimum))
-            return StatusCode(StatusCodes.Status403Forbidden, new
-            {
-                error = "insufficient_role",
-                message = "You don't have permission to do this."
-            });
-
-        return null;
     }
 
     private async Task<bool> HasActiveMembersAsync(

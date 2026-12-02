@@ -1,11 +1,20 @@
 @baseUrl = http://localhost:5043
 @treeId = 2
-@createdBy = 1
 @memberId = 1
+@startingPersonId = 1
 @parentId = 1
 @childId = 2
 @spouse1Id = 1
 @spouse2Id = 2
+
+### Sign in (replace with an account in the configured database)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@test.ca",
+  "password": "pass"
+}
 
 ### List family trees
 GET {{baseUrl}}/api/trees
@@ -15,7 +24,6 @@ POST {{baseUrl}}/api/trees
 Content-Type: application/json
 
 {
-  "createdBy": {{createdBy}},
   "name": "New family tree",
   "description": "Family history"
 }
@@ -40,6 +48,12 @@ GET {{baseUrl}}/api/trees/{{treeId}}/members
 
 ### Get a member
 GET {{baseUrl}}/api/trees/{{treeId}}/members/{{memberId}}
+
+### Get calculated relationships from a member's point of view
+GET {{baseUrl}}/api/trees/{{treeId}}/members/{{startingPersonId}}/relationships
+
+### Get the relationship between two members
+GET {{baseUrl}}/api/trees/{{treeId}}/relationship?from={{startingPersonId}}&to={{memberId}}
 
 ### Get the D3 graph (includes disconnected active members)
 GET {{baseUrl}}/api/trees/{{treeId}}/graph
