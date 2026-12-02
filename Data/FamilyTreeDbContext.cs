@@ -137,6 +137,12 @@ public partial class FamilyTreeDbContext : DbContext
             entity.Property(e => e.TokenHash).HasColumnName("token_hash");
             entity.Property(e => e.TreeId).HasColumnName("tree_id");
             entity.Property(e => e.UseCount).HasColumnName("use_count");
+            entity.Property(e => e.Role)
+                .HasColumnName("role")
+                .HasColumnType("tree_role");
+            entity.Property(e => e.Status)
+                .HasColumnName("status")
+                .HasColumnType("invitation_status");
 
             entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.Invitations)
                 .HasForeignKey(d => d.CreatedBy)
