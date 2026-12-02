@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: resolve(outDir) === resolve('dist'),
     },
     server: {
+      port: 5173,
+      strictPort: true,
       proxy: {
         '/api': {
           target: env.BACKEND_URL || 'https://localhost:7180',

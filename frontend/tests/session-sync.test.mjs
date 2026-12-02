@@ -8,7 +8,7 @@ const user = { id: 4, email: 'cookie@example.test', displayName: 'Cookie user' }
 const unauthorized = () => Object.assign(new Error('Expired'), { status: 401 })
 
 test('cookie-only login, registration and logout publish distinct cross-tab signals without a token', async () => {
-  const h = await createApiHarness({ env: { VITE_USE_MOCK: 'false' } })
+  const h = await createApiHarness({ env: { VITE_BACKEND: 'http' } })
   const { api } = await h.load('src/api/index.js')
   const signals = []
   for (const method of ['login', 'register', 'logout']) {
@@ -25,7 +25,7 @@ test('cookie-only login, registration and logout publish distinct cross-tab sign
 })
 
 test('failed credentials do not announce a session change', async () => {
-  const h = await createApiHarness({ env: { VITE_USE_MOCK: 'false' } })
+  const h = await createApiHarness({ env: { VITE_BACKEND: 'http' } })
   const { api } = await h.load('src/api/index.js')
   h.replies.push({ status: 401, data: { message: 'Wrong credentials' } })
   await assert.rejects(api.login({}), error => error.status === 401)
@@ -65,7 +65,7 @@ test('authenticated expiry announces once; repeated anonymous failures do not pi
 })
 
 test('failed logout still announces the local session being cleared', async () => {
-  const h = await createApiHarness({ env: { VITE_USE_MOCK: 'false' } })
+  const h = await createApiHarness({ env: { VITE_BACKEND: 'http' } })
   const { api } = await h.load('src/api/index.js')
   h.replies.push({ data: { token: 'old-token', user } })
   await api.login({})
@@ -95,7 +95,7 @@ test('session storage events include cookie signal, token, mock session and stor
 })
 
 test('unavailable browser storage never turns successful authentication into a failure', async () => {
-  const h = await createApiHarness({ env: { VITE_USE_MOCK: 'false' }, globals: { localStorage: {
+  const h = await createApiHarness({ env: { VITE_BACKEND: 'http' }, globals: { localStorage: {
     getItem: () => { throw new Error('Storage blocked') },
     setItem: () => { throw new Error('Storage blocked') },
     removeItem: () => { throw new Error('Storage blocked') },

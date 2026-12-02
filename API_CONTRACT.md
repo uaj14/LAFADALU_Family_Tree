@@ -4,6 +4,16 @@ The tree-scoped API is the frontend-facing contract. IDs in paths and payloads
 are numeric database IDs. Enums are JSON strings, for example `"Female"` and
 `"Biological"`. Dates use ISO `yyyy-MM-dd` values.
 
+All tree and graph endpoints require an authenticated session. A user can list
+and view a tree only when they have a `viewer`, `editor`, or `admin` membership
+in `user_family_tree`. Viewers can read; editors can read and modify tree
+members and relationships; only admins can change tree details or delete a
+tree. The legacy `/api/FamilyTrees`, `/api/FamilyMembers`, `/api/ParentChild`,
+and `/api/Marriages` routes use the same authentication and membership checks.
+Nonmembers receive `404 Not Found` for tree-scoped resources. Creating a tree
+assigns the signed-in user as its creator and grants them the `admin` role;
+clients do not supply a creator ID.
+
 ## Tree details
 
 - `GET /api/trees` lists family trees.
@@ -13,10 +23,8 @@ are numeric database IDs. Enums are JSON strings, for example `"Female"` and
 - `DELETE /api/trees/{treeId}` deletes the tree, its members, and its
   relationships.
 
-The create request accepts `name`, optional `description`, and `createdBy`.
-`createdBy` is required by the current database schema. Until authentication is
-implemented, clients must send the ID of an existing database user; this field
-is not an authorization mechanism.
+The create request accepts `name` and optional `description`. The signed-in
+user is recorded as the creator and is granted the `admin` role.
 
 ## Members
 
@@ -48,20 +56,37 @@ creating members with `"Unspecified"`.
 
 ## Relationships
 
+- `GET /api/trees/{treeId}/members/{memberId}/relationships` calculates the
+  reachable relatives from `memberId`'s point of view using the backend
+  `FamilyRelationsIdentifier`. The response is an array of objects containing
+  `memberId`, `lineage`, `label`, `category`, `side`, `isInLaw`, and
+  `isAdoptive`. The starting member is omitted from this list.
+- `GET /api/trees/{treeId}/relationship?from={memberId}&to={memberId}` returns
+  the calculated relationship from `from` to `to`, or JSON `null` when the
+  target is not reached by the relationship traversal. Either member being
+  missing, archived, or outside the tree returns `404`.
 - `GET /api/trees/{treeId}/parent-links` lists directed parent-child links.
 - `POST /api/trees/{treeId}/parent-links` accepts `parentId`, `childId`, and
-  `type`.
+  `type`. It returns `409 Conflict` if that pair already has any direct
+  relationship, including a parent-child link in the opposite direction or a
+  marriage, or if adding the link would create a parent-child cycle.
 - `DELETE /api/trees/{treeId}/parent-links/{parentId}/{childId}` deletes a
   composite-key parent-child link.
 - `GET /api/trees/{treeId}/marriages` lists marriages.
 - `POST /api/trees/{treeId}/marriages` accepts `spouse1Id`, `spouse2Id`, and
-  optional `dateMarried` and `dateDivorced`.
+  optional `dateMarried` and `dateDivorced`. It returns `409 Conflict` if the
+  pair already has a marriage or a parent-child relationship in either
+  direction.
 - `DELETE /api/trees/{treeId}/marriages/{spouse1Id}/{spouse2Id}` deletes a
   composite-key marriage.
 
 The previous table endpoints remain available for compatibility. Their list
 endpoints require a `treeId` query parameter; relationship item endpoints use
-both key values.
+both key values. Both parent-child creation endpoints reject links that would
+create a cycle and return `409 Conflict`.
+
+Relationship labels and lineage values come from the backend relationship
+engine. The frontend is responsible only for presenting those results.
 
 The application currently has no authentication provider configured. As a
 safe default, fields whose visibility is `admins_editors` or `member_only` are
