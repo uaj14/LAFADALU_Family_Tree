@@ -1,4 +1,29 @@
-# LAFADALU_Family_Tree
+# LAFADALU Family Tree
+
+A web app for building and sharing a family tree with your relatives. You add people and how they're connected, and the app draws the tree and labels everyone relative to whoever you pick ("paternal first cousin", "mother-in-law"). Family members can be invited as viewers or contributors, and each person's details can be kept private.
+
+![Family tree view, seen from one person, with relationship labels](docs/tree-view.png)
+
+*Screenshot from the built-in demo mode, which uses made-up sample data stored in the browser.*
+
+**Stack:** React 19, D3, Vite · ASP.NET Core, Entity Framework Core · PostgreSQL
+
+## Team
+
+Built by a team of three for an Algonquin College course:
+
+- **Jonathan An ([uaj14](https://github.com/uaj14))**: ASP.NET Core API, database schema, the relationship algorithm and backend tests
+- **Ralph Lubin**: registration and sign-in, rate limiting, role checks on every tree route, test data and the dev database script
+- **[Dawit Zelleke](https://github.com/DawitZelleke)**: React and D3 frontend
+
+### What Dawit built
+
+- The React frontend: accounts, trees, people, profiles, invitations and settings pages
+- The D3 tree chart: generation rows, marriage and parent-child lines, zoom and pan, and keyboard controls (arrow keys pan, +/- zoom, Home fits the tree)
+- Relationship labels from any person's point of view, "cousin" search, and highlighted paths between two people
+- Owner, contributor and viewer permissions and per-person privacy in the UI, with invitations tied to the invited person's email
+- The adapter that connects the frontend to the ASP.NET API, plus a browser-only demo mode
+- The frontend test suite (`npm test` in `frontend/`)
 
 ## Set up the site locally
 
