@@ -1,6 +1,6 @@
 # LAFADALU Family Tree
 
-A web app for building and sharing a family tree with your relatives. You add people and how they're connected, and the app draws the tree and labels everyone relative to whoever you pick ("paternal first cousin", "mother-in-law"). Family members can be invited as viewers or contributors, and each person's details can be kept private.
+A web app for building and sharing a family tree with your relatives. You add people and how they're connected, and the app draws the tree and labels everyone relative to whoever you pick ("paternal first cousin", "mother-in-law"). Owners, editors and viewers each get different permissions, and inviting relatives by email is in progress.
 
 ![Family tree view, seen from one person, with relationship labels](docs/tree-view.png)
 
