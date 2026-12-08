@@ -2,7 +2,6 @@
 import { ApiError } from './errors'
 
 const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
-const ROLE = 'owner'
 const DEFAULT_VISIBILITY = { birth: 'members', death: 'members', photo: 'members', biography: 'contributors' }
 
 async function request(method, path, body, notFoundMessage) {
@@ -107,6 +106,31 @@ function shapeRelationship(relationship) {
   }
 }
 
+function shapeInvitation(invitation) {
+  return {
+    id: invitation.id,
+    email: invitation.email,
+    role: invitation.role,
+    status: invitation.status,
+    link: invitation.link ?? null,
+    createdAt: invitation.createdAt,
+    expiresAt: invitation.expiresAt,
+    memberId: null,
+  }
+}
+
+function shapeInvitationPreview(preview) {
+  return {
+    treeName: preview.treeName,
+    invitedBy: preview.invitedBy,
+    invitedEmail: Object.hasOwn(preview, 'invitedEmail') ? preview.invitedEmail : preview.InvitedEmail,
+    role: preview.role,
+    memberName: preview.memberName ?? null,
+    status: preview.status,
+    expiresAt: preview.expiresAt,
+  }
+}
+
 function treeData(members, parentRows, marriageRows) {
   const people = list(members).map(shapeMember)
   const ids = new Set(people.map((person) => person.id))
@@ -144,13 +168,16 @@ async function loadTree(treeId) {
 }
 
 function shapeTree(tree, people) {
+  if (!['owner', 'contributor', 'viewer'].includes(tree.role)) {
+    throw new ApiError(502, 'Backend did not return your role for this tree.')
+  }
   return {
     id: tree.id,
     name: tree.name || `Tree ${tree.id}`,
     description: tree.description || '',
     visibility: 'private',
     theme: 'ink',
-    role: ROLE,
+    role: tree.role,
     rootMemberId: people[0]?.id ?? null,
     viewerMemberId: null,
     memberCount: people.length,
@@ -380,11 +407,29 @@ export const dotnetApi = {
   },
 
   listAccess: async () => [],
-  listInvitations: async () => [],
-  createInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
-  revokeInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
-  getInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
-  acceptInvitation: async () => { throw new ApiError(501, 'Invitations are not part of the current backend API contract.') },
+  listInvitations: async (treeId) => list(await getJson(
+    `/trees/${encodeURIComponent(treeId)}/invitations`,
+  )).map(shapeInvitation),
+  createInvitation: async (treeId, input) => {
+    if (input.memberId != null) {
+      throw new ApiError(501, 'Linking an invitation to a tree person is not supported by the current backend API.')
+    }
+    return shapeInvitation(await sendJson(
+      'POST',
+      `/trees/${encodeURIComponent(treeId)}/invitations`,
+      { email: input.email, role: input.role },
+    ))
+  },
+  revokeInvitation: (treeId, invitationId) =>
+    sendJson(
+      'DELETE',
+      `/trees/${encodeURIComponent(treeId)}/invitations/${encodeURIComponent(invitationId)}`,
+    ),
+  getInvitation: async (token) => shapeInvitationPreview(await getJson(
+    `/invitations/${encodeURIComponent(token)}`,
+  )),
+  acceptInvitation: (token) =>
+    sendJson('POST', `/invitations/${encodeURIComponent(token)}/accept`, {}),
   updateAccess: async () => { throw new ApiError(501, 'Tree access management is not part of the current backend API contract.') },
   removeAccess: async () => { throw new ApiError(501, 'Tree access management is not part of the current backend API contract.') },
 }

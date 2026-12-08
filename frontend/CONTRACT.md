@@ -151,10 +151,10 @@ Current spouses, biological/adoptive ancestry, full siblings and their collatera
 
 Invitation = {id,email,role:"viewer"|"contributor",memberId:null|number,status,link,expiresAt,createdAt}.
 Status = pending|accepted|revoked|expired.
-InvitationPreview = {treeName,invitedBy,role,memberName:null|string,status,expiresAt}.
+InvitationPreview = {treeName,invitedBy,invitedEmail:null|string,role,memberName:null|string,status,expiresAt}.
 Access = {userId,displayName,email,role,memberId:null|number}.
 
-Preview is available without login through the opaque token. Acceptance requires a signed-in account with the same normalized email as the invitation. The person must belong to the tree and not already be assigned to another account/pending invite. Store the accepted memberId on membership, return it as viewerMemberId and preserve any existing membership role. Repeat acceptance by the same account may return its existing Tree. Other used/revoked/expired tokens cannot grant access.
+Preview requires a signed-in account and email invitations are visible only to the account with the same normalized email as the invitation. Authorized previews include the intended email; clients must fail closed if it is absent or does not match. The UI sends signed-out users to login and returns other signed-in accounts to the trees page. Acceptance requires that same recipient account. Shareable-link invitations without an email can be previewed by any signed-in account. The person must belong to the tree and not already be assigned to another account/pending invite. Store the accepted memberId on membership, return it as viewerMemberId and preserve any existing membership role. Repeat acceptance by the same account may return its existing Tree. Other used/revoked/expired tokens cannot grant access.
 
 Reject duplicate pending email invitations. Expired invitations may be replaced. Only pending invitations can be revoked. Deleted trees invalidate all their tokens. Removing a person clears associations while preserving the account's tree membership. Access updates must retain at least one owner; owners cannot remove their own access through this interface.
 

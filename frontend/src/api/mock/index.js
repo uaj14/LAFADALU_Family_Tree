@@ -372,10 +372,14 @@ export const mockApi = {
     inv.status = 'revoked'; save(); return wait(null)
   }),
   getInvitation: handler(async (token) => {
+    const user = requireUser()
     const inv = findInvite(token)
+    if (inv.email && normalizeEmail(user.email) !== normalizeEmail(inv.email)) {
+      throw new ApiError(403, 'This invitation was sent to a different email address.')
+    }
     const by = db.users.find((u) => u.id === inv.invitedByUserId)
     const member = membersOf(inv.treeId).find((m) => m.id === inv.memberId)
-    return wait({ treeName: requireTree(inv.treeId).name, invitedBy: by?.displayName || 'A relative', role: inv.role, memberName: member ? `${member.firstName} ${member.lastName}`.trim() : null, status: inviteStatus(inv), expiresAt: inv.expiresAt })
+    return wait({ treeName: requireTree(inv.treeId).name, invitedBy: by?.displayName || 'A relative', invitedEmail: inv.email ?? null, role: inv.role, memberName: member ? `${member.firstName} ${member.lastName}`.trim() : null, status: inviteStatus(inv), expiresAt: inv.expiresAt })
   }),
   acceptInvitation: handler(async (token) => {
     const user = requireUser()

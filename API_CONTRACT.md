@@ -16,9 +16,11 @@ clients do not supply a creator ID.
 
 ## Tree details
 
-- `GET /api/trees` lists family trees.
-- `POST /api/trees` creates a tree and returns `201 Created`.
-- `GET /api/trees/{treeId}` returns the tree's ID, name, and description.
+- `GET /api/trees` lists family trees with the signed-in user's role in each.
+- `POST /api/trees` creates a tree, returns `201 Created`, and reports the
+  creator's `"owner"` role.
+- `GET /api/trees/{treeId}` returns the tree's ID, name, description, and the
+  signed-in user's role (`"viewer"`, `"contributor"`, or `"owner"`).
 - `PUT /api/trees/{treeId}` updates its name and description.
 - `DELETE /api/trees/{treeId}` deletes the tree, its members, and its
   relationships.
@@ -42,6 +44,26 @@ values are cleared.
 Gender values are `"Male"`, `"Female"`, and `"Unspecified"`. Existing
 databases must apply `Database/Upgrades/20261128_add_unspecified_gender.sql` before
 creating members with `"Unspecified"`.
+
+## Invitations
+
+- `GET /api/trees/{treeId}/invitations` lists invitations for editors and admins.
+- `POST /api/trees/{treeId}/invitations` accepts `email` and `role`
+  (`"viewer"` or `"contributor"`) and returns `201 Created`.
+- `DELETE /api/trees/{treeId}/invitations/{invitationId}` revokes a pending
+  invitation.
+- `GET /api/invitations/{token}` previews an invitation for the signed-in
+  recipient. Email invitations return `403 Forbidden` to other accounts.
+- `POST /api/invitations/{token}/accept` accepts it for the signed-in account.
+
+Email invitations are normalized and must match the accepting account's email.
+Invitation previews require authentication; shareable-link invitations without
+an email address may be previewed by any signed-in account. Authorized previews
+include `invitedEmail` so clients can fail closed if recipient identity is absent
+or does not match the signed-in account.
+The create response includes the invitation link once; list responses omit it.
+Invitations expire after 14 days. The current backend does not associate an
+invitation with a family-tree person.
 
 ## Graph
 
