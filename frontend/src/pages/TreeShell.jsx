@@ -14,14 +14,21 @@ export default function TreeShell() {
   const id = Number(treeId)
   const { data: tree, loading, error, reload, setData } = useApi(() => api.getTree(id), [id])
   const location = useLocation()
-  const onCanvas = location.pathname.replace(/\/$/, '') === `/trees/${id}`
+  const path = location.pathname.replace(/\/+$/, '')
+  const onCanvas = path === `/trees/${id}`
 
   if (loading && !tree) return <Loading label="Opening tree…" />
   if (error?.status === 401) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
   if (error) return <ErrorState error={error} onRetry={reload} />
   if (!tree) return <Loading label="Opening tree…" />
 
-  const ctx = { tree, treeId: id, role: tree.role, canEdit: canEdit(tree.role), isOwner: isOwner(tree.role), reloadTree: reload, setTree: setData }
+  const mayEdit = canEdit(tree.role)
+  const editOnlyPage = path === `/trees/${id}/settings` ||
+    path === `/trees/${id}/invitations` ||
+    new RegExp(`^/trees/${id}/people/(?:new|[^/]+/edit)$`).test(path)
+  if (!mayEdit && editOnlyPage) return <Navigate to={`/trees/${id}`} replace />
+
+  const ctx = { tree, treeId: id, role: tree.role, canEdit: mayEdit, isOwner: isOwner(tree.role), reloadTree: reload, setTree: setData }
   return (
     <TreeContext.Provider value={ctx}>
       <div className={onCanvas ? 'tree-shell tree-shell-canvas' : 'tree-shell'}>
@@ -36,7 +43,7 @@ export default function TreeShell() {
             <NavLink to={`/trees/${id}`} end>Tree</NavLink>
             <NavLink to={`/trees/${id}/people`}>People</NavLink>
             {ctx.canEdit && <NavLink to={`/trees/${id}/invitations`}>Invitations</NavLink>}
-            {tree.role !== 'public' && <NavLink to={`/trees/${id}/settings`}>Settings</NavLink>}
+            {ctx.canEdit && <NavLink to={`/trees/${id}/settings`}>Settings</NavLink>}
           </nav>
         </div>
         <Outlet key={location.pathname} />

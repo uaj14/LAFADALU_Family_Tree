@@ -203,11 +203,26 @@ public sealed class InvitationsController : TreeControllerBase
         }
 
         var tree = invitation.Tree;
-        var response = new TreeResponse(tree.Id, tree.Name, tree.Description);
+        var existingRole = await _db.UserFamilyTrees.AsNoTracking()
+            .Where(m => m.UserId == userId.Value && m.TreeId == invitation.TreeId)
+            .Select(m => (TreeRole?)m.Role)
+            .SingleOrDefaultAsync(ct);
 
         // Accepting again changes nothing, and keeps the role the user already has.
-        if (await _db.UserFamilyTrees.AnyAsync(m => m.UserId == userId.Value && m.TreeId == invitation.TreeId, ct))
-            return Ok(response);
+        if (existingRole is not null)
+        {
+            return Ok(new TreeResponse(
+                tree.Id,
+                tree.Name,
+                tree.Description,
+                TreeAccessService.ContractName(existingRole.Value)));
+        }
+
+        var response = new TreeResponse(
+            tree.Id,
+            tree.Name,
+            tree.Description,
+            TreeAccessService.ContractName(invitation.Role));
 
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
 

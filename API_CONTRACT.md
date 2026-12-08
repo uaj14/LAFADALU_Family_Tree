@@ -16,9 +16,11 @@ clients do not supply a creator ID.
 
 ## Tree details
 
-- `GET /api/trees` lists family trees.
-- `POST /api/trees` creates a tree and returns `201 Created`.
-- `GET /api/trees/{treeId}` returns the tree's ID, name, and description.
+- `GET /api/trees` lists family trees with the signed-in user's role in each.
+- `POST /api/trees` creates a tree, returns `201 Created`, and reports the
+  creator's `"owner"` role.
+- `GET /api/trees/{treeId}` returns the tree's ID, name, description, and the
+  signed-in user's role (`"viewer"`, `"contributor"`, or `"owner"`).
 - `PUT /api/trees/{treeId}` updates its name and description.
 - `DELETE /api/trees/{treeId}` deletes the tree, its members, and its
   relationships.
