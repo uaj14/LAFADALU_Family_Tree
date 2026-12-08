@@ -43,6 +43,7 @@ function route(url, init = {}) {
       data: {
         treeName: 'Synthetic Family Test',
         invitedBy: 'Ada Lovelace',
+        invitedEmail: 'ada@example.test',
         role: 'contributor',
         memberName: null,
         status: 'pending',
@@ -307,6 +308,7 @@ test('invitations use the backend endpoints and map the returned one-time link',
 
   const preview = plain(await api.getInvitation('opaque-token'))
   assert.equal(preview.invitedBy, 'Ada Lovelace')
+  assert.equal(preview.invitedEmail, 'ada@example.test')
   assert.equal(preview.memberName, null)
   const tree = plain(await api.acceptInvitation('opaque-token'))
   assert.equal(tree.id, TREE)
@@ -319,6 +321,42 @@ test('invitations use the backend endpoints and map the returned one-time link',
     ['/api/invitations/opaque-token/accept', 'POST'],
     [`/api/trees/${TREE}/invitations/8`, 'DELETE'],
   ])
+})
+
+test('invitation preview exposes authentication and recipient authorization failures', async () => {
+  const anonymous = await dotnet(() => ({
+    status: 401,
+    data: { message: 'Unauthorized' },
+  }))
+  await assert.rejects(
+    anonymous.api.getInvitation('opaque-token'),
+    (error) => error.status === 401,
+  )
+
+  const wrongAccount = await dotnet(() => ({
+    status: 403,
+    data: { error: 'wrong_account', message: 'This invitation was sent to a different email address.' },
+  }))
+  await assert.rejects(
+    wrongAccount.api.getInvitation('opaque-token'),
+    (error) => error.status === 403 && /different email/.test(error.message),
+  )
+})
+
+test('invitation preview maps recipient email from either JSON casing', async () => {
+  const { api } = await dotnet((url) => url === '/api/invitations/opaque-token'
+    ? {
+      data: {
+        treeName: 'Synthetic Family Test',
+        invitedBy: 'Ada Lovelace',
+        InvitedEmail: 'ada@example.test',
+        role: 'contributor',
+        status: 'pending',
+        expiresAt: '2026-12-22T00:00:00Z',
+      },
+    }
+    : undefined)
+  assert.equal((await api.getInvitation('opaque-token')).invitedEmail, 'ada@example.test')
 })
 
 test('dotnet invitations reject unsupported person associations instead of dropping them', async () => {

@@ -17,6 +17,7 @@ public sealed record InvitationResponse(
 public sealed record InvitationPreviewResponse(
     string TreeName,
     string InvitedBy,
+    string? InvitedEmail,
     string Role,
     string? MemberName,
     string Status,

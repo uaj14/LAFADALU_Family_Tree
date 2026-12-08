@@ -120,7 +120,13 @@ export const httpApi = {
   listInvitations: (t) => get(`${T(t)}/invitations`, arrayOf(invite)),
   createInvitation: (t, body) => post(`${T(t)}/invitations`, body, invite),
   revokeInvitation: (t, inviteId) => del(`${T(t)}/invitations/${inviteId}`),
-  getInvitation: (token) => get(`/invitations/${encodeURIComponent(token)}`, preview),
+  getInvitation: async (token) => {
+    const response = await get(`/invitations/${encodeURIComponent(token)}`, preview)
+    return {
+      ...response,
+      invitedEmail: Object.hasOwn(response, 'invitedEmail') ? response.invitedEmail : response.InvitedEmail,
+    }
+  },
   acceptInvitation: (token) => post(`/invitations/${encodeURIComponent(token)}/accept`, {}, tree),
   listAccess: (t) => get(`${T(t)}/access`, arrayOf(access)),
   updateAccess: (t, userId, body) => patch(`${T(t)}/access/${userId}`, body, access),

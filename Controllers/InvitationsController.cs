@@ -142,13 +142,17 @@ public sealed class InvitationsController : TreeControllerBase
     }
 
     // GET api/invitations/{token}
-    // Anyone with the link can see what it offers, so the caller does not need to be signed in.
+    // Email invitations can only be previewed by their intended recipient.
     [HttpGet("invitations/{token}")]
-    [AllowAnonymous]
     [ProducesResponseType(typeof(InvitationPreviewResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> Preview(string token, CancellationToken ct)
     {
+        var userId = CurrentUserId;
+        if (userId is null)
+            return Unauthorized();
+
         var now = DateTime.UtcNow;
         var hash = InvitationTokens.Hash(token);
 
@@ -160,9 +164,24 @@ public sealed class InvitationsController : TreeControllerBase
         if (invitation is null)
             return NotFound();
 
+        if (invitation.Email is not null)
+        {
+            var email = await _db.Users.AsNoTracking()
+                .Where(user => user.Id == userId.Value)
+                .Select(user => user.Email)
+                .SingleAsync(ct);
+
+            if (!string.Equals(invitation.Email, email, StringComparison.OrdinalIgnoreCase))
+            {
+                return Failure(StatusCodes.Status403Forbidden, "wrong_account",
+                    "This invitation was sent to a different email address.");
+            }
+        }
+
         return Ok(new InvitationPreviewResponse(
             invitation.Tree.Name,
             invitation.CreatedByNavigation.DisplayName,
+            invitation.Email,
             TreeAccessService.ContractName(invitation.Role),
             null,
             EffectiveStatus(invitation, now),

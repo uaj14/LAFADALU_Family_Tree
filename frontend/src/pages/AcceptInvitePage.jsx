@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../context/AuthContext'
 import { useApi } from '../hooks/useApi'
@@ -9,11 +9,28 @@ import { formatDate, ROLE_LABEL } from '../utils/format'
 
 export default function AcceptInvitePage() {
   const { token } = useParams()
-  const { status, user, logout } = useAuth()
+  const { status, user } = useAuth()
   const navigate = useNavigate()
-  const preview = useApi(() => api.getInvitation(token), [token])
+  const here = `/invite/${token}`
+  const preview = useApi(
+    () => status === 'signed-in' ? api.getInvitation(token) : Promise.resolve(null),
+    [token, status],
+  )
+  const isIntendedRecipient = preview.data?.invitedEmail === null ||
+    (typeof preview.data?.invitedEmail === 'string' &&
+      preview.data.invitedEmail.trim().toLowerCase() === user?.email?.trim().toLowerCase())
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
+
+  if (status === 'signed-out') {
+    return <Navigate to="/login" state={{ from: here }} replace />
+  }
+  if (status === 'signed-in' && preview.error?.status === 403) {
+    return <Navigate to="/trees" replace />
+  }
+  if (status === 'signed-in' && preview.data && !isIntendedRecipient) {
+    return <Navigate to="/trees" replace />
+  }
 
   const accept = async () => {
     setPending(true)
@@ -28,16 +45,6 @@ export default function AcceptInvitePage() {
     }
   }
 
-  const here = `/invite/${token}`
-  const switchAccount = async () => {
-    setPending(true)
-    setError(null)
-    try {
-      await logout()
-      navigate('/login', { state: { from: here } })
-    } catch (err) { setError(err) }
-    finally { setPending(false) }
-  }
   return (
     <main className="page accept">
       <Link to="/" className="brand" style={{ color: 'var(--ink)', textDecoration: 'none', display: 'inline-flex', gap: '0.5rem', alignItems: 'center', fontFamily: 'var(--font-record)', fontWeight: 700, fontSize: '1.25rem' }}>
@@ -66,20 +73,13 @@ export default function AcceptInvitePage() {
             ) : status === 'signed-in' ? (
               <>
                 <FormError error={error} />
-                <p className="small muted">Signed in as {user.email}. Use the email address this invitation was sent to. Expires {formatDate(preview.data.expiresAt)}.</p>
+                <p className="small muted">Invitation for {user.email}. Expires {formatDate(preview.data.expiresAt)}.</p>
                 <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
                   <button className="btn btn-primary" onClick={accept} disabled={pending}>{pending ? 'Joining…' : 'Join the tree'}</button>
-                  <button className="btn" onClick={switchAccount} disabled={pending}>Use another account</button>
                   <Link className="btn" to="/trees">Not now</Link>
                 </div>
               </>
-            ) : (
-              <div className="form-grid">
-                <p className="small muted">Use the email address this invitation was sent to.</p>
-                <Link className="btn btn-primary" to="/register" state={{ from: here }}>Create an account to join</Link>
-                <Link className="btn" to="/login" state={{ from: here }}>I already have an account</Link>
-              </div>
-            )}
+            ) : null}
           </div>
         )}
       </div>

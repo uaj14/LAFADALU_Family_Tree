@@ -72,6 +72,18 @@ test('preview can lower access but never promote real viewer or contributor', as
   await denied(h.api.updateAccess(1, 3, { role: 'owner' }), 403)
 })
 
+test('invitation previews require a signed-in invited account', async () => {
+  const anonymous = await setup({ anonymous: true })
+  await denied(anonymous.api.getInvitation('demo-invite-selam'), 401)
+
+  const h = await setup()
+  await denied(h.api.getInvitation('demo-invite-selam'), 403)
+  await h.api.register(user('selam@example.com'))
+  const preview = await h.api.getInvitation('demo-invite-selam')
+  assert.equal(preview.treeName, 'Bekele family')
+  assert.equal(preview.invitedEmail, 'selam@example.com')
+})
+
 test('unknown stored role and visibility enum fail closed', async () => {
   const h = await setup({ mutate: (s) => { s.access[2].role = 'administrator'; s.members[0].fieldVisibility = { birth: 'everyone' } } })
   assert.equal((await h.api.getMember(1, 1)).birthDate, null)
@@ -166,8 +178,9 @@ test('recipient-bound invitation persists selected member, supports subpath and 
   assert.equal(invite.email, 'target@example.test')
   await api.register(user('wrong@example.test'))
   await denied(api.acceptInvitation(tokenOf(invite)), 403)
-  assert.equal((await api.getInvitation(tokenOf(invite))).status, 'pending')
+  await denied(api.getInvitation(tokenOf(invite)), 403)
   const account = await api.register(user(' TARGET@example.test '))
+  assert.equal((await api.getInvitation(tokenOf(invite))).status, 'pending')
   const tree = await api.acceptInvitation(tokenOf(invite))
   assert.equal(tree.viewerMemberId, member.id); assert.equal(tree.role, 'contributor')
   assert.equal((await api.listAccess(1)).find((a) => a.userId === account.user.id).memberId, member.id)
@@ -192,10 +205,10 @@ test('duplicate invite email, invalid roles and unavailable person associations 
 
 test('expired and revoked invites deny acceptance while expired invites may be replaced', async () => {
   const { api } = await setup({ mutate: (s) => { s.invitations[0].expiresAt = '2000-01-01' } })
-  assert.equal((await api.getInvitation('demo-invite-selam')).status, 'expired')
   const replacement = await api.createInvitation(1, { email: 'selam@example.com', role: 'viewer', memberId: 17 })
   await api.revokeInvitation(1, replacement.id)
   await api.register(user('selam@example.com'))
+  assert.equal((await api.getInvitation('demo-invite-selam')).status, 'expired')
   await denied(api.acceptInvitation('demo-invite-selam'), 400)
   await denied(api.acceptInvitation(tokenOf(replacement)), 400)
 })
@@ -205,7 +218,6 @@ test('member deletion clears links, person associations and root references', as
   const member = await api.createMember(1, { firstName: 'To remove' })
   const invite = await api.createInvitation(1, { email: 'remove@example.test', role: 'viewer', memberId: member.id })
   await api.deleteMember(1, member.id)
-  assert.equal((await api.getInvitation(tokenOf(invite))).memberName, null)
   assert.equal((await api.listInvitations(1)).find((i) => i.id === invite.id).memberId, null)
   await api.deleteMember(1, 16)
   assert.equal((await api.getTree(1)).viewerMemberId, null)
@@ -213,6 +225,8 @@ test('member deletion clears links, person associations and root references', as
   const graph = await api.getGraph(1)
   assert.ok(graph.parentLinks.every((l) => l.parentId !== 16 && l.childId !== 16))
   assert.ok(graph.marriages.every((m) => m.spouse1Id !== 16 && m.spouse2Id !== 16))
+  await api.register(user('remove@example.test'))
+  assert.equal((await api.getInvitation(tokenOf(invite))).memberName, null)
 })
 
 test('tree deletion cascades to all records including invitation tokens', async () => {
