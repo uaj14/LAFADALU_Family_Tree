@@ -69,12 +69,13 @@ function route(url, init = {}) {
   }
   if (path === '/trees' && init.method === 'POST') {
     const body = JSON.parse(init.body)
-    return { data: { id: 99, name: body.name, description: body.description } }
+    return { data: { id: 99, name: body.name, description: body.description, role: 'owner' } }
   }
-  if (path === '/trees') return { data: data.trees.map(({ id, name, description }) => ({ id, name, description })) }
+  if (path === '/trees') return { data: data.trees.map(({ id, name, description }) => ({ id, name, description, role: 'owner' })) }
   const tree = path.match(/^\/trees\/(\d+)(?:\/(.*))?$/)
   if (tree && !tree[2]) {
-    const found = data.trees.find((t) => t.id === Number(tree[1]))
+    const treeData = data.trees.find((t) => t.id === Number(tree[1]))
+    const found = treeData && { ...treeData, role: 'owner' }
     if (init.method === 'PUT') return { data: { ...found, ...JSON.parse(init.body) } }
     if (init.method === 'DELETE') return { status: 204 }
     return found ? { data: found } : { status: 404, raw: '' }
@@ -199,6 +200,21 @@ test('lists backend trees with member counts', async () => {
   assert.equal(trees[0].name, 'Synthetic Family Test')
   assert.equal(trees[0].memberCount, 62)
   assert.equal(trees[0].role, 'owner')
+})
+
+test('uses the role returned by the backend and fails closed if it is missing', async () => {
+  const viewer = await dotnet((url) => url === '/api/trees'
+    ? { data: [{ id: TREE, name: 'Synthetic Family Test', description: '', role: 'viewer' }] }
+    : undefined)
+  assert.equal(plain(await viewer.api.listTrees())[0].role, 'viewer')
+
+  const missingRole = await dotnet((url) => url === `/api/trees/${TREE}`
+    ? { data: { id: TREE, name: 'Synthetic Family Test', description: '' } }
+    : undefined)
+  await assert.rejects(
+    missingRole.api.getTree(TREE),
+    (error) => error.status === 502 && /role for this tree/.test(error.message),
+  )
 })
 
 test('maps members with numeric enums to contract members', async () => {

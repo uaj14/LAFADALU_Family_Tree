@@ -47,8 +47,8 @@ public sealed record TreeMemberResponse(
                 : null);
 }
 
-/// <summary>Family tree details returned by the tree-scoped API.</summary>
-public sealed record TreeResponse(long Id, string Name, string? Description);
+/// <summary>Family tree details and the signed-in user's role in the tree.</summary>
+public sealed record TreeResponse(long Id, string Name, string? Description, string Role);
 
 /// <summary>Fields used to create a family tree.</summary>
 public sealed record CreateTreeRequest {
@@ -174,17 +174,24 @@ public sealed class TreeDataController : ControllerBase
         if (userId is null)
             return Unauthorized();
 
-        var trees = await _context.FamilyTrees
+        var memberships = await _context.UserFamilyTrees
             .AsNoTracking()
-            .Where(tree => _context.UserFamilyTrees.Any(m => m.TreeId == tree.Id && m.UserId == userId.Value))
-            .OrderBy(tree => tree.Id)
-            .Select(tree => new TreeResponse(
-                tree.Id,
-                tree.Name,
-                tree.Description))
+            .Where(membership => membership.UserId == userId.Value)
+            .OrderBy(membership => membership.TreeId)
+            .Select(membership => new
+            {
+                membership.Tree.Id,
+                membership.Tree.Name,
+                membership.Tree.Description,
+                membership.Role
+            })
             .ToListAsync(cancellationToken);
 
-        return Ok(trees);
+        return Ok(memberships.Select(membership => new TreeResponse(
+            membership.Id,
+            membership.Name,
+            membership.Description,
+            TreeAccessService.ContractName(membership.Role))).ToList());
     }
 
     // Creates a private tree and makes the signed-in user its admin, in one transaction.
@@ -216,7 +223,7 @@ public sealed class TreeDataController : ControllerBase
 
         return Created(
             $"/api/trees/{tree.Id}",
-            new TreeResponse(tree.Id, tree.Name, tree.Description));
+            new TreeResponse(tree.Id, tree.Name, tree.Description, "owner"));
     }
 
     [HttpGet]
@@ -224,19 +231,30 @@ public sealed class TreeDataController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetTree(long treeId, CancellationToken cancellationToken)
     {
-        var tree = await _context.FamilyTrees
+        var userId = TreeMembership.GetUserId(User);
+        if (userId is null)
+            return Unauthorized();
+
+        var membership = await _context.UserFamilyTrees
             .AsNoTracking()
-            .Where(candidate => candidate.Id == treeId)
-            .Select(candidate => new TreeResponse(
-                candidate.Id,
-                candidate.Name,
-                candidate.Description))
+            .Where(candidate => candidate.TreeId == treeId && candidate.UserId == userId.Value)
+            .Select(candidate => new
+            {
+                candidate.Tree.Id,
+                candidate.Tree.Name,
+                candidate.Tree.Description,
+                candidate.Role
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (tree is null)
+        if (membership is null)
             return NotFound();
 
-        return Ok(tree);
+        return Ok(new TreeResponse(
+            membership.Id,
+            membership.Name,
+            membership.Description,
+            TreeAccessService.ContractName(membership.Role)));
     }
 
     [HttpPut]
@@ -258,7 +276,7 @@ public sealed class TreeDataController : ControllerBase
         tree.Description = request.Description;
         await _context.SaveChangesAsync(cancellationToken);
 
-        return Ok(new TreeResponse(tree.Id, tree.Name, tree.Description));
+        return Ok(new TreeResponse(tree.Id, tree.Name, tree.Description, "owner"));
     }
 
     [HttpDelete]

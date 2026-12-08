@@ -2,7 +2,6 @@
 import { ApiError } from './errors'
 
 const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
-const ROLE = 'owner'
 const DEFAULT_VISIBILITY = { birth: 'members', death: 'members', photo: 'members', biography: 'contributors' }
 
 async function request(method, path, body, notFoundMessage) {
@@ -168,13 +167,16 @@ async function loadTree(treeId) {
 }
 
 function shapeTree(tree, people) {
+  if (!['owner', 'contributor', 'viewer'].includes(tree.role)) {
+    throw new ApiError(502, 'Backend did not return your role for this tree.')
+  }
   return {
     id: tree.id,
     name: tree.name || `Tree ${tree.id}`,
     description: tree.description || '',
     visibility: 'private',
     theme: 'ink',
-    role: ROLE,
+    role: tree.role,
     rootMemberId: people[0]?.id ?? null,
     viewerMemberId: null,
     memberCount: people.length,
