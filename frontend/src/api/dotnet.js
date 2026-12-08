@@ -123,6 +123,7 @@ function shapeInvitationPreview(preview) {
   return {
     treeName: preview.treeName,
     invitedBy: preview.invitedBy,
+    invitedEmail: Object.hasOwn(preview, 'invitedEmail') ? preview.invitedEmail : preview.InvitedEmail,
     role: preview.role,
     memberName: preview.memberName ?? null,
     status: preview.status,

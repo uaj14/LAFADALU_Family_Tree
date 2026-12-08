@@ -8,6 +8,7 @@ const link = { id: 5, parentId: 11, childId: 12 }
 const marriage = { id: 8, spouse1Id: 11, spouse2Id: 12 }
 const relation = { memberId: 12, label: 'Child', category: 'child' }
 const invite = { id: 9, email: user.email, role: 'viewer', status: 'pending', link: 'https://example.test/invite/token' }
+const invitationPreview = { treeName: 'Family', invitedBy: 'Owner', invitedEmail: user.email, role: 'viewer', status: 'pending' }
 const access = { userId: 4, displayName: user.displayName, email: user.email, role: 'viewer' }
 const cases = [
  ['me', [], 'GET', '/auth/me', user], ['listTrees', [], 'GET', '/trees', [tree]],
@@ -29,7 +30,7 @@ const cases = [
  ['listInvitations', [7], 'GET', '/trees/7/invitations', [invite]],
  ['createInvitation', [7,{email:user.email,role:'viewer'}], 'POST', '/trees/7/invitations', invite, {email:user.email,role:'viewer'}],
  ['revokeInvitation', [7,9], 'DELETE', '/trees/7/invitations/9', null],
- ['getInvitation', ['a/b?#'], 'GET', '/invitations/a%2Fb%3F%23', {treeName:'Family',role:'viewer',status:'pending'}],
+ ['getInvitation', ['a/b?#'], 'GET', '/invitations/a%2Fb%3F%23', invitationPreview],
  ['acceptInvitation', ['a/b?#'], 'POST', '/invitations/a%2Fb%3F%23/accept', tree, {}],
  ['listAccess', [7], 'GET', '/trees/7/access', [access]],
  ['updateAccess', [7,4,{role:'viewer'}], 'PATCH', '/trees/7/access/4', access, {role:'viewer'}],
@@ -41,6 +42,11 @@ for(const [method,args,verb,url,result,body] of cases) test(`HTTP contract: ${me
  assert.deepEqual(plain(await h.httpApi[method](...args)),result)
  assert.equal(h.records[0].url,'/api'+url); assert.equal(h.records[0].method,verb)
  assert.equal(h.records[0].credentials,'include'); assert.equal(h.records[0].body,body===undefined?undefined:JSON.stringify(body))
+})
+test('HTTP invitation preview maps PascalCase recipient email', async () => {
+ const h=await http()
+ h.replies.push({data:{treeName:'Family',invitedBy:'Owner',InvitedEmail:user.email,role:'viewer',status:'pending'}})
+ assert.equal((await h.httpApi.getInvitation('token')).invitedEmail,user.email)
 })
 for(const raw of ['', '<html>SPA fallback</html>', 'null', '{}', '[]', '"wrong shape"']) test(`Required tree rejects invalid success: ${JSON.stringify(raw)}`,async()=>{
  const h=await http(); h.replies.push({raw}); await assert.rejects(h.httpApi.getTree(7),e=>e.name==='ApiError'&&e.status===502)

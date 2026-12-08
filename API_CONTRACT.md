@@ -52,10 +52,15 @@ creating members with `"Unspecified"`.
   (`"viewer"` or `"contributor"`) and returns `201 Created`.
 - `DELETE /api/trees/{treeId}/invitations/{invitationId}` revokes a pending
   invitation.
-- `GET /api/invitations/{token}` previews an invitation without authentication.
+- `GET /api/invitations/{token}` previews an invitation for the signed-in
+  recipient. Email invitations return `403 Forbidden` to other accounts.
 - `POST /api/invitations/{token}/accept` accepts it for the signed-in account.
 
 Email invitations are normalized and must match the accepting account's email.
+Invitation previews require authentication; shareable-link invitations without
+an email address may be previewed by any signed-in account. Authorized previews
+include `invitedEmail` so clients can fail closed if recipient identity is absent
+or does not match the signed-in account.
 The create response includes the invitation link once; list responses omit it.
 Invitations expire after 14 days. The current backend does not associate an
 invitation with a family-tree person.
