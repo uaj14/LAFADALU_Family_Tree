@@ -37,6 +37,23 @@ function route(url, init = {}) {
   if (path === '/auth/register' && init.method === 'POST') return { data: { token: null, user: { ...API_USER, id: 42 } } }
   if (path === '/auth/me') return { data: API_USER }
   if (path === '/auth/logout' && init.method === 'POST') return { status: 204 }
+  const invitationPreview = path.match(/^\/invitations\/([^/]+)$/)
+  if (invitationPreview && init.method === 'GET') {
+    return {
+      data: {
+        treeName: 'Synthetic Family Test',
+        invitedBy: 'Ada Lovelace',
+        role: 'contributor',
+        memberName: null,
+        status: 'pending',
+        expiresAt: '2026-12-22T00:00:00Z',
+      },
+    }
+  }
+  const invitationAccept = path.match(/^\/invitations\/([^/]+)\/accept$/)
+  if (invitationAccept && init.method === 'POST') {
+    return { data: { id: TREE, name: 'Synthetic Family Test', description: '' } }
+  }
   const relationships = path.match(/^\/trees\/(\d+)\/members\/(\d+)\/relationships$/)
   if (relationships) {
     const from = Number(relationships[2])
@@ -63,6 +80,36 @@ function route(url, init = {}) {
     return found ? { data: found } : { status: 404, raw: '' }
   }
   const treePath = path.match(/^\/trees\/\d+\/(.*)$/)
+  if (treePath?.[1] === 'invitations' && init.method === 'GET') {
+    return {
+      data: [{
+        id: 8,
+        email: 'q@q.com',
+        role: 'viewer',
+        status: 'pending',
+        link: null,
+        createdAt: '2026-12-08T00:00:00Z',
+        expiresAt: '2026-12-22T00:00:00Z',
+      }],
+    }
+  }
+  if (treePath?.[1] === 'invitations' && init.method === 'POST') {
+    const body = JSON.parse(init.body)
+    return {
+      data: {
+        id: 9,
+        email: body.email,
+        role: body.role,
+        status: 'pending',
+        link: 'http://localhost:5173/invite/opaque-token',
+        createdAt: '2026-12-08T00:00:00Z',
+        expiresAt: '2026-12-22T00:00:00Z',
+      },
+    }
+  }
+  if (/^invitations\/\d+$/.test(treePath?.[1] || '') && init.method === 'DELETE') {
+    return { status: 204 }
+  }
   if (treePath?.[1] === 'members' && init.method === 'POST') {
     return { data: { id: 999, familyTreeId: TREE, ...JSON.parse(init.body) } }
   }
@@ -222,6 +269,49 @@ test('authentication uses the backend cookie-session endpoints', async () => {
     ['/api/auth/logout', 'POST'],
   ])
   assert.ok(records.every((record) => record.credentials === 'include'))
+})
+
+test('invitations use the backend endpoints and map the returned one-time link', async () => {
+  const { api, records } = await dotnet()
+
+  const invitations = plain(await api.listInvitations(TREE))
+  assert.equal(invitations[0].email, 'q@q.com')
+  assert.equal(invitations[0].link, null)
+  assert.equal(invitations[0].memberId, null)
+
+  const created = plain(await api.createInvitation(TREE, {
+    email: 'q@q.com',
+    role: 'contributor',
+    memberId: null,
+  }))
+  assert.equal(created.link, 'http://localhost:5173/invite/opaque-token')
+  const createRequest = records.find((record) =>
+    record.url.endsWith(`/trees/${TREE}/invitations`) && record.method === 'POST')
+  assert.deepEqual(JSON.parse(createRequest.body), { email: 'q@q.com', role: 'contributor' })
+
+  const preview = plain(await api.getInvitation('opaque-token'))
+  assert.equal(preview.invitedBy, 'Ada Lovelace')
+  assert.equal(preview.memberName, null)
+  const tree = plain(await api.acceptInvitation('opaque-token'))
+  assert.equal(tree.id, TREE)
+  await api.revokeInvitation(TREE, 8)
+
+  assert.deepEqual(records.map(({ url, method }) => [url, method]), [
+    [`/api/trees/${TREE}/invitations`, 'GET'],
+    [`/api/trees/${TREE}/invitations`, 'POST'],
+    ['/api/invitations/opaque-token', 'GET'],
+    ['/api/invitations/opaque-token/accept', 'POST'],
+    [`/api/trees/${TREE}/invitations/8`, 'DELETE'],
+  ])
+})
+
+test('dotnet invitations reject unsupported person associations instead of dropping them', async () => {
+  const { api, records } = await dotnet()
+  await assert.rejects(
+    api.createInvitation(TREE, { email: 'q@q.com', role: 'viewer', memberId: 17 }),
+    (error) => error.status === 501 && /tree person/.test(error.message),
+  )
+  assert.equal(records.length, 0)
 })
 
 test('missing tree is a 404 and member creation uses the tree-scoped API', async () => {

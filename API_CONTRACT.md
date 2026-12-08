@@ -43,6 +43,21 @@ Gender values are `"Male"`, `"Female"`, and `"Unspecified"`. Existing
 databases must apply `Migrations/20261127_AddUnspecifiedGender.sql` before
 creating members with `"Unspecified"`.
 
+## Invitations
+
+- `GET /api/trees/{treeId}/invitations` lists invitations for editors and admins.
+- `POST /api/trees/{treeId}/invitations` accepts `email` and `role`
+  (`"viewer"` or `"contributor"`) and returns `201 Created`.
+- `DELETE /api/trees/{treeId}/invitations/{invitationId}` revokes a pending
+  invitation.
+- `GET /api/invitations/{token}` previews an invitation without authentication.
+- `POST /api/invitations/{token}/accept` accepts it for the signed-in account.
+
+Email invitations are normalized and must match the accepting account's email.
+The create response includes the invitation link once; list responses omit it.
+Invitations expire after 14 days. The current backend does not associate an
+invitation with a family-tree person.
+
 ## Graph
 
 - `GET /api/trees/{treeId}/graph` returns `{ "nodes": [...], "links": [...] }`.

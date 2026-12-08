@@ -114,7 +114,7 @@ export default function InvitationsPage() {
               <tbody>
                 {invites.data.map((inv) => (
                   <tr key={inv.id}>
-                    <td>{inv.email}</td>
+                    <td>{inv.email || 'Shareable link'}</td>
                     <td>{inv.memberId ? fullName(byId.get(inv.memberId)) : <span className="muted">—</span>}</td>
                     <td>{ROLE_LABEL[inv.role]}</td>
                     <td><span className={`status status-${inv.status}`}>{STATUS_LABEL[inv.status]}</span></td>
@@ -122,7 +122,7 @@ export default function InvitationsPage() {
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       {inv.status === 'pending' && (
                         <>
-                          <button className="btn btn-sm btn-ghost" onClick={() => copy(inv.link)}>Copy link</button>
+                          {inv.link && <button className="btn btn-sm btn-ghost" onClick={() => copy(inv.link)}>Copy link</button>}
                           <button className="btn btn-sm btn-ghost" onClick={() => revoke(inv)}>Revoke</button>
                         </>
                       )}
